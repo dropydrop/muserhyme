@@ -1,0 +1,1082 @@
+[
+  {
+    "word": "amour",
+    "phon": "amuR",
+    "syllables": 2,
+    "frequency": 458.27
+  },
+  {
+    "word": "ami",
+    "phon": "ami",
+    "syllables": 2,
+    "frequency": 747.98
+  },
+  {
+    "word": "amie",
+    "phon": "ami",
+    "syllables": 2,
+    "frequency": 747.98
+  },
+  {
+    "word": "arbre",
+    "phon": "aRbR",
+    "syllables": 1,
+    "frequency": 81.69
+  },
+  {
+    "word": "argent",
+    "phon": "aRZ@",
+    "syllables": 2,
+    "frequency": 515.1
+  },
+  {
+    "word": "année",
+    "phon": "ane",
+    "syllables": 2,
+    "frequency": 316.25
+  },
+  {
+    "word": "après",
+    "phon": "apRE",
+    "syllables": 2,
+    "frequency": 593.92
+  },
+  {
+    "word": "avant",
+    "phon": "av@",
+    "syllables": 2,
+    "frequency": 529.51
+  },
+  {
+    "word": "avec",
+    "phon": "avEk",
+    "syllables": 2,
+    "frequency": 3704.89
+  },
+  {
+    "word": "avoir",
+    "phon": "avwaR",
+    "syllables": 2,
+    "frequency": 18559.22
+  },
+  {
+    "word": "beau",
+    "phon": "bo",
+    "syllables": 1,
+    "frequency": 671.86
+  },
+  {
+    "word": "beauté",
+    "phon": "bote",
+    "syllables": 2,
+    "frequency": 72.56
+  },
+  {
+    "word": "belle",
+    "phon": "bEl",
+    "syllables": 1,
+    "frequency": 671.86
+  },
+  {
+    "word": "bien",
+    "phon": "bj5",
+    "syllables": 1,
+    "frequency": 4213.78
+  },
+  {
+    "word": "bonheur",
+    "phon": "bon9R",
+    "syllables": 2,
+    "frequency": 78.74
+  },
+  {
+    "word": "bon",
+    "phon": "b§",
+    "syllables": 1,
+    "frequency": 1554.44
+  },
+  {
+    "word": "bonjour",
+    "phon": "b§ZuR",
+    "syllables": 2,
+    "frequency": 570.57
+  },
+  {
+    "word": "bouche",
+    "phon": "buS",
+    "syllables": 1,
+    "frequency": 90.03
+  },
+  {
+    "word": "bras",
+    "phon": "bRa",
+    "syllables": 1,
+    "frequency": 149.26
+  },
+  {
+    "word": "bruit",
+    "phon": "bR8i",
+    "syllables": 1,
+    "frequency": 94.13
+  },
+  {
+    "word": "bureau",
+    "phon": "byRo",
+    "syllables": 2,
+    "frequency": 167.13
+  },
+  {
+    "word": "café",
+    "phon": "kafe",
+    "syllables": 2,
+    "frequency": 163.56
+  },
+  {
+    "word": "campagne",
+    "phon": "k@paN",
+    "syllables": 2,
+    "frequency": 51.12
+  },
+  {
+    "word": "chanson",
+    "phon": "S@s§",
+    "syllables": 2,
+    "frequency": 84.92
+  },
+  {
+    "word": "chat",
+    "phon": "Sa",
+    "syllables": 1,
+    "frequency": 93.0
+  },
+  {
+    "word": "chaud",
+    "phon": "So",
+    "syllables": 1,
+    "frequency": 84.16
+  },
+  {
+    "word": "chemin",
+    "phon": "S°m5",
+    "syllables": 2,
+    "frequency": 125.18
+  },
+  {
+    "word": "cheval",
+    "phon": "S°val",
+    "syllables": 2,
+    "frequency": 129.12
+  },
+  {
+    "word": "chez",
+    "phon": "Se",
+    "syllables": 1,
+    "frequency": 842.18
+  },
+  {
+    "word": "ciel",
+    "phon": "sjEl",
+    "syllables": 1,
+    "frequency": 142.32
+  },
+  {
+    "word": "coeur",
+    "phon": "k9R",
+    "syllables": 1,
+    "frequency": 239.97
+  },
+  {
+    "word": "comme",
+    "phon": "kOm",
+    "syllables": 1,
+    "frequency": 2326.08
+  },
+  {
+    "word": "comment",
+    "phon": "kom@",
+    "syllables": 2,
+    "frequency": 922.93
+  },
+  {
+    "word": "comprendre",
+    "phon": "k§pR@dR",
+    "syllables": 2,
+    "frequency": 893.51
+  },
+  {
+    "word": "connaître",
+    "phon": "konEtR",
+    "syllables": 2,
+    "frequency": 961.03
+  },
+  {
+    "word": "corps",
+    "phon": "kOR",
+    "syllables": 1,
+    "frequency": 250.15
+  },
+  {
+    "word": "courir",
+    "phon": "kuRiR",
+    "syllables": 2,
+    "frequency": 146.5
+  },
+  {
+    "word": "couleur",
+    "phon": "kul9R",
+    "syllables": 2,
+    "frequency": 82.25
+  },
+  {
+    "word": "coup",
+    "phon": "ku",
+    "syllables": 1,
+    "frequency": 471.82
+  },
+  {
+    "word": "courage",
+    "phon": "kuRaZ",
+    "syllables": 2,
+    "frequency": 70.73
+  },
+  {
+    "word": "course",
+    "phon": "kuRs",
+    "syllables": 1,
+    "frequency": 72.48
+  },
+  {
+    "word": "danse",
+    "phon": "d@s",
+    "syllables": 1,
+    "frequency": 137.36
+  },
+  {
+    "word": "dans",
+    "phon": "d@",
+    "syllables": 1,
+    "frequency": 4658.59
+  },
+  {
+    "word": "dehors",
+    "phon": "d2OR",
+    "syllables": 2,
+    "frequency": 180.79
+  },
+  {
+    "word": "demain",
+    "phon": "d°m5",
+    "syllables": 2,
+    "frequency": 425.85
+  },
+  {
+    "word": "dent",
+    "phon": "d@",
+    "syllables": 1,
+    "frequency": 74.2
+  },
+  {
+    "word": "dernier",
+    "phon": "dERnje",
+    "syllables": 2,
+    "frequency": 431.08
+  },
+  {
+    "word": "deux",
+    "phon": "d2",
+    "syllables": 1,
+    "frequency": 1009.01
+  },
+  {
+    "word": "dieu",
+    "phon": "dj2",
+    "syllables": 1,
+    "frequency": 903.41
+  },
+  {
+    "word": "dire",
+    "phon": "diR",
+    "syllables": 1,
+    "frequency": 5946.15
+  },
+  {
+    "word": "donner",
+    "phon": "done",
+    "syllables": 2,
+    "frequency": 1209.67
+  },
+  {
+    "word": "dormir",
+    "phon": "dORmiR",
+    "syllables": 2,
+    "frequency": 392.09
+  },
+  {
+    "word": "eau",
+    "phon": "o",
+    "syllables": 1,
+    "frequency": 305.74
+  },
+  {
+    "word": "école",
+    "phon": "ekOl",
+    "syllables": 2,
+    "frequency": 206.88
+  },
+  {
+    "word": "écrire",
+    "phon": "ekRiR",
+    "syllables": 2,
+    "frequency": 305.92
+  },
+  {
+    "word": "enfant",
+    "phon": "@f@",
+    "syllables": 2,
+    "frequency": 735.59
+  },
+  {
+    "word": "encore",
+    "phon": "@kOR",
+    "syllables": 2,
+    "frequency": 1176.94
+  },
+  {
+    "word": "endroit",
+    "phon": "@dRwa",
+    "syllables": 2,
+    "frequency": 218.24
+  },
+  {
+    "word": "énergie",
+    "phon": "enERZi",
+    "syllables": 3,
+    "frequency": 43.06
+  },
+  {
+    "word": "envie",
+    "phon": "@vi",
+    "syllables": 2,
+    "frequency": 213.96
+  },
+  {
+    "word": "esprit",
+    "phon": "EspRi",
+    "syllables": 2,
+    "frequency": 155.82
+  },
+  {
+    "word": "être",
+    "phon": "EtR",
+    "syllables": 1,
+    "frequency": 32236.5
+  },
+  {
+    "word": "été",
+    "phon": "ete",
+    "syllables": 2,
+    "frequency": 32236.5
+  },
+  {
+    "word": "étoile",
+    "phon": "etwal",
+    "syllables": 2,
+    "frequency": 54.63
+  },
+  {
+    "word": "étude",
+    "phon": "etyd",
+    "syllables": 2,
+    "frequency": 44.22
+  },
+  {
+    "word": "exemple",
+    "phon": "Egz@pl",
+    "syllables": 2,
+    "frequency": 93.2
+  },
+  {
+    "word": "facile",
+    "phon": "fasil",
+    "syllables": 2,
+    "frequency": 159.35
+  },
+  {
+    "word": "faire",
+    "phon": "fER",
+    "syllables": 1,
+    "frequency": 8813.48
+  },
+  {
+    "word": "famille",
+    "phon": "famij",
+    "syllables": 2,
+    "frequency": 384.92
+  },
+  {
+    "word": "femme",
+    "phon": "fam",
+    "syllables": 1,
+    "frequency": 1049.32
+  },
+  {
+    "word": "feu",
+    "phon": "f2",
+    "syllables": 1,
+    "frequency": 233.96
+  },
+  {
+    "word": "fleur",
+    "phon": "fl9R",
+    "syllables": 1,
+    "frequency": 99.75
+  },
+  {
+    "word": "fois",
+    "phon": "fwa",
+    "syllables": 1,
+    "frequency": 899.25
+  },
+  {
+    "word": "folie",
+    "phon": "foli",
+    "syllables": 2,
+    "frequency": 52.39
+  },
+  {
+    "word": "forêt",
+    "phon": "foRE",
+    "syllables": 2,
+    "frequency": 34.94
+  },
+  {
+    "word": "forme",
+    "phon": "fORm",
+    "syllables": 1,
+    "frequency": 94.19
+  },
+  {
+    "word": "fort",
+    "phon": "fOR",
+    "syllables": 1,
+    "frequency": 171.91
+  },
+  {
+    "word": "français",
+    "phon": "fR@sE",
+    "syllables": 2,
+    "frequency": 43.06
+  },
+  {
+    "word": "frère",
+    "phon": "fRER",
+    "syllables": 1,
+    "frequency": 390.39
+  },
+  {
+    "word": "froid",
+    "phon": "fRwa",
+    "syllables": 1,
+    "frequency": 127.22
+  },
+  {
+    "word": "fruit",
+    "phon": "fR8i",
+    "syllables": 1,
+    "frequency": 39.45
+  },
+  {
+    "word": "futur",
+    "phon": "fytyR",
+    "syllables": 2,
+    "frequency": 26.33
+  },
+  {
+    "word": "gagner",
+    "phon": "gaNe",
+    "syllables": 2,
+    "frequency": 294.44
+  },
+  {
+    "word": "garçon",
+    "phon": "gaRs§",
+    "syllables": 2,
+    "frequency": 251.51
+  },
+  {
+    "word": "garder",
+    "phon": "gaRde",
+    "syllables": 2,
+    "frequency": 338.4
+  },
+  {
+    "word": "gauche",
+    "phon": "goS",
+    "syllables": 1,
+    "frequency": 71.78
+  },
+  {
+    "word": "génial",
+    "phon": "Zenjal",
+    "syllables": 2,
+    "frequency": 134.47
+  },
+  {
+    "word": "geste",
+    "phon": "ZEst",
+    "syllables": 1,
+    "frequency": 40.78
+  },
+  {
+    "word": "grand",
+    "phon": "gR@",
+    "syllables": 1,
+    "frequency": 638.72
+  },
+  {
+    "word": "grande",
+    "phon": "gR@d",
+    "syllables": 1,
+    "frequency": 638.72
+  },
+  {
+    "word": "guerre",
+    "phon": "gER",
+    "syllables": 1,
+    "frequency": 221.65
+  },
+  {
+    "word": "heureux",
+    "phon": "2R2",
+    "syllables": 2,
+    "frequency": 248.45
+  },
+  {
+    "word": "heure",
+    "phon": "9R",
+    "syllables": 1,
+    "frequency": 709.79
+  },
+  {
+    "word": "histoire",
+    "phon": "istwaR",
+    "syllables": 2,
+    "frequency": 359.92
+  },
+  {
+    "word": "homme",
+    "phon": "Om",
+    "syllables": 1,
+    "frequency": 1123.55
+  },
+  {
+    "word": "humain",
+    "phon": "ym5",
+    "syllables": 2,
+    "frequency": 107.1
+  },
+  {
+    "word": "idée",
+    "phon": "ide",
+    "syllables": 2,
+    "frequency": 389.77
+  },
+  {
+    "word": "image",
+    "phon": "imaZ",
+    "syllables": 2,
+    "frequency": 82.13
+  },
+  {
+    "word": "important",
+    "phon": "5pORt@",
+    "syllables": 3,
+    "frequency": 259.37
+  },
+  {
+    "word": "impossible",
+    "phon": "5posibl",
+    "syllables": 3,
+    "frequency": 124.54
+  },
+  {
+    "word": "instant",
+    "phon": "5st@",
+    "syllables": 2,
+    "frequency": 189.41
+  },
+  {
+    "word": "intelligence",
+    "phon": "5teliZ@s",
+    "syllables": 4,
+    "frequency": 18.41
+  },
+  {
+    "word": "intéressant",
+    "phon": "5teREs@",
+    "syllables": 4,
+    "frequency": 140.8
+  },
+  {
+    "word": "jamais",
+    "phon": "ZamE",
+    "syllables": 2,
+    "frequency": 1360.22
+  },
+  {
+    "word": "jardin",
+    "phon": "ZaRd5",
+    "syllables": 2,
+    "frequency": 60.21
+  },
+  {
+    "word": "jaune",
+    "phon": "Zon",
+    "syllables": 1,
+    "frequency": 21.09
+  },
+  {
+    "word": "jeu",
+    "phon": "Z2",
+    "syllables": 1,
+    "frequency": 190.44
+  },
+  {
+    "word": "joie",
+    "phon": "Zwa",
+    "syllables": 1,
+    "frequency": 75.09
+  },
+  {
+    "word": "jour",
+    "phon": "ZuR",
+    "syllables": 1,
+    "frequency": 1061.92
+  },
+  {
+    "word": "jouer",
+    "phon": "Zwe",
+    "syllables": 1,
+    "frequency": 570.12
+  },
+  {
+    "word": "juste",
+    "phon": "Zyst",
+    "syllables": 1,
+    "frequency": 656.86
+  },
+  {
+    "word": "laisser",
+    "phon": "lese",
+    "syllables": 2,
+    "frequency": 1334.1
+  },
+  {
+    "word": "langue",
+    "phon": "l@g",
+    "syllables": 1,
+    "frequency": 69.11
+  },
+  {
+    "word": "liberté",
+    "phon": "libERte",
+    "syllables": 3,
+    "frequency": 79.53
+  },
+  {
+    "word": "lire",
+    "phon": "liR",
+    "syllables": 1,
+    "frequency": 281.09
+  },
+  {
+    "word": "livre",
+    "phon": "livR",
+    "syllables": 1,
+    "frequency": 198.11
+  },
+  {
+    "word": "lumière",
+    "phon": "lymjER",
+    "syllables": 2,
+    "frequency": 134.83
+  },
+  {
+    "word": "lune",
+    "phon": "lyn",
+    "syllables": 1,
+    "frequency": 61.02
+  },
+  {
+    "word": "main",
+    "phon": "m5",
+    "syllables": 1,
+    "frequency": 499.6
+  },
+  {
+    "word": "maison",
+    "phon": "mEz§",
+    "syllables": 2,
+    "frequency": 605.75
+  },
+  {
+    "word": "manger",
+    "phon": "m@Ze",
+    "syllables": 2,
+    "frequency": 467.82
+  },
+  {
+    "word": "marche",
+    "phon": "maRS",
+    "syllables": 1,
+    "frequency": 364.37
+  },
+  {
+    "word": "matin",
+    "phon": "mat5",
+    "syllables": 2,
+    "frequency": 275.01
+  },
+  {
+    "word": "meilleur",
+    "phon": "mEj9R",
+    "syllables": 2,
+    "frequency": 221.17
+  },
+  {
+    "word": "mémoire",
+    "phon": "memwaR",
+    "syllables": 2,
+    "frequency": 60.87
+  },
+  {
+    "word": "merci",
+    "phon": "mERsi",
+    "syllables": 2,
+    "frequency": 936.01
+  },
+  {
+    "word": "mère",
+    "phon": "mER",
+    "syllables": 1,
+    "frequency": 686.79
+  },
+  {
+    "word": "mer",
+    "phon": "mER",
+    "syllables": 1,
+    "frequency": 106.61
+  },
+  {
+    "word": "métier",
+    "phon": "metje",
+    "syllables": 2,
+    "frequency": 55.03
+  },
+  {
+    "word": "milieu",
+    "phon": "milj2",
+    "syllables": 2,
+    "frequency": 70.27
+  },
+  {
+    "word": "minute",
+    "phon": "minyt",
+    "syllables": 2,
+    "frequency": 342.28
+  },
+  {
+    "word": "monde",
+    "phon": "m§d",
+    "syllables": 1,
+    "frequency": 830.72
+  },
+  {
+    "word": "montagne",
+    "phon": "m§taN",
+    "syllables": 2,
+    "frequency": 62.01
+  },
+  {
+    "word": "musique",
+    "phon": "myzik",
+    "syllables": 2,
+    "frequency": 169.8
+  },
+  {
+    "word": "nature",
+    "phon": "natyR",
+    "syllables": 2,
+    "frequency": 60.2
+  },
+  {
+    "word": "nez",
+    "phon": "ne",
+    "syllables": 1,
+    "frequency": 75.18
+  },
+  {
+    "word": "nuit",
+    "phon": "n8i",
+    "syllables": 1,
+    "frequency": 586.54
+  },
+  {
+    "word": "objet",
+    "phon": "ObZE",
+    "syllables": 2,
+    "frequency": 45.94
+  },
+  {
+    "word": "odeur",
+    "phon": "od9R",
+    "syllables": 2,
+    "frequency": 49.57
+  },
+  {
+    "word": "oeil",
+    "phon": "9j",
+    "syllables": 1,
+    "frequency": 413.04
+  },
+  {
+    "word": "ombre",
+    "phon": "§bR",
+    "syllables": 1,
+    "frequency": 45.67
+  },
+  {
+    "word": "oncle",
+    "phon": "§kl",
+    "syllables": 1,
+    "frequency": 126.71
+  },
+  {
+    "word": "orange",
+    "phon": "oR@Z",
+    "syllables": 2,
+    "frequency": 16.29
+  },
+  {
+    "word": "ordre",
+    "phon": "ORdR",
+    "syllables": 1,
+    "frequency": 217.25
+  },
+  {
+    "word": "oreille",
+    "phon": "oREj",
+    "syllables": 2,
+    "frequency": 73.54
+  },
+  {
+    "word": "oublier",
+    "phon": "ublije",
+    "syllables": 3,
+    "frequency": 486.96
+  },
+  {
+    "word": "page",
+    "phon": "paZ",
+    "syllables": 1,
+    "frequency": 39.41
+  },
+  {
+    "word": "pain",
+    "phon": "p5",
+    "syllables": 1,
+    "frequency": 67.58
+  },
+  {
+    "word": "paix",
+    "phon": "pE",
+    "syllables": 1,
+    "frequency": 144.86
+  },
+  {
+    "word": "parole",
+    "phon": "paROl",
+    "syllables": 2,
+    "frequency": 103.48
+  },
+  {
+    "word": "parler",
+    "phon": "paRle",
+    "syllables": 2,
+    "frequency": 1970.55
+  },
+  {
+    "word": "partir",
+    "phon": "paRtiR",
+    "syllables": 2,
+    "frequency": 1111.97
+  },
+  {
+    "word": "passé",
+    "phon": "pase",
+    "syllables": 2,
+    "frequency": 1495.49
+  },
+  {
+    "word": "passion",
+    "phon": "pasj§",
+    "syllables": 2,
+    "frequency": 33.78
+  },
+  {
+    "word": "penser",
+    "phon": "p@se",
+    "syllables": 2,
+    "frequency": 1485.47
+  },
+  {
+    "word": "perdre",
+    "phon": "pERdR",
+    "syllables": 1,
+    "frequency": 546.08
+  },
+  {
+    "word": "personne",
+    "phon": "pERsOn",
+    "syllables": 2,
+    "frequency": 577.6
+  },
+  {
+    "word": "petit",
+    "phon": "p°ti",
+    "syllables": 2,
+    "frequency": 1106.8
+  },
+  {
+    "word": "petite",
+    "phon": "p°tit",
+    "syllables": 2,
+    "frequency": 1106.8
+  },
+  {
+    "word": "peur",
+    "phon": "p2R",
+    "syllables": 1,
+    "frequency": 557.21
+  },
+  {
+    "word": "photo",
+    "phon": "foto",
+    "syllables": 2,
+    "frequency": 209.1
+  },
+  {
+    "word": "pied",
+    "phon": "pje",
+    "syllables": 1,
+    "frequency": 214.08
+  },
+  {
+    "word": "pierre",
+    "phon": "pjER",
+    "syllables": 1,
+    "frequency": 67.17
+  },
+  {
+    "word": "place",
+    "phon": "plas",
+    "syllables": 1,
+    "frequency": 301.3
+  },
+  {
+    "word": "plaisir",
+    "phon": "pleziR",
+    "syllables": 2,
+    "frequency": 186.37
+  },
+  {
+    "word": "pluie",
+    "phon": "pl8i",
+    "syllables": 1,
+    "frequency": 46.1
+  },
+  {
+    "word": "plus",
+    "phon": "ply",
+    "syllables": 1,
+    "frequency": 4062.45
+  },
+  {
+    "word": "poème",
+    "phon": "poEm",
+    "syllables": 2,
+    "frequency": 27.03
+  },
+  {
+    "word": "poésie",
+    "phon": "poezi",
+    "syllables": 3,
+    "frequency": 19.07
+  },
+  {
+    "word": "point",
+    "phon": "pw5",
+    "syllables": 1,
+    "frequency": 225.32
+  },
+  {
+    "word": "porte",
+    "phon": "pORt",
+    "syllables": 1,
+    "frequency": 333.85
+  },
+  {
+    "word": "pouvoir",
+    "phon": "puvwaR",
+    "syllables": 2,
+    "frequency": 5524.47
+  },
+  {
+    "word": "premier",
+    "phon": "pR2mje",
+    "syllables": 2,
+    "frequency": 376.98
+  },
+  {
+    "word": "première",
+    "phon": "pR2mjER",
+    "syllables": 2,
+    "frequency": 376.98
+  },
+  {
+    "word": "prendre",
+    "phon": "pR@dR",
+    "syllables": 1,
+    "frequency": 1913.83
+  },
+  {
+    "word": "près",
+    "phon": "pRE",
+    "syllables": 1,
+    "frequency": 134.13
+  },
+  {
+    "word": "printemps",
+    "phon": "pR5t@",
+    "syllables": 2,
+    "frequency": 27.85
+  },
+  {
+    "word": "problème",
+    "phon": "pRoblEm",
+    "syllables": 2,
+    "frequency": 520.07
+  },
+  {
+    "word": "propre",
+    "phon": "pROpR",
+    "syllables": 1,
+    "frequency": 163.24
+  },
+  {
+    "word": "puis",
+    "phon": "p8i",
+    "syllables": 1,
+    "frequency": 5524.47
+  }
+]
