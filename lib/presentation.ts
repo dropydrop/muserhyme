@@ -15,7 +15,7 @@ export const RHYME_MODE_LABELS: Record<RhymeMode, string> = {
 export const RHYME_MODE_HINTS: Record<RhymeMode, string> = {
   lettres: "Terminaisons écrites",
   assonances: "Dernière voyelle",
-  alliterations: "Consonne initiale",
+  alliterations: "Phonème initial",
 };
 
 export const SYLLABLE_VALUES = [1, 2, 3, 4, 5] as const;

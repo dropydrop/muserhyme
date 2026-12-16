@@ -37,10 +37,32 @@ export interface RhymeSearchResult {
   results: RhymeMatch[];
 }
 
+interface TargetPronunciation {
+  phon: string;
+  phonemes: string[];
+  lastVowel: string | null;
+  phonTail: string | null;
+  firstPhoneme: string | null;
+}
+
+interface CandidatePhonInfo {
+  phonemes: string[];
+  lastVowel: string | null;
+  phonTail: string | null;
+  firstPhoneme: string | null;
+}
+
 interface CandidateMatch {
   entry: DictionaryEntry;
   matched: string;
   suffixLength: number | null;
+  tier: number;
+  richness: number;
+  isTargetDerivative: boolean;
+  familyKey: string;
+  occurrence: number;
+  adjustedRichness: number;
+  effectiveFrequency: number;
 }
 
 function compareStrings(a: string, b: string): number {
@@ -63,39 +85,124 @@ export function longestCommonSuffix(a: string, b: string): string {
   return aChars.slice(aChars.length - length).join("");
 }
 
-export function getLastVowelPhoneme(phon: string): string | null {
-  const phonemes = tokenizePhonemes(phon);
-  for (let index = phonemes.length - 1; index >= 0; index--) {
-    const symbol = phonemes[index];
-    if (getPhonemeClass(symbol) === "vowel") return symbol;
+function commonPhonemeSuffixLength(a: string, b: string): number {
+  return Array.from(longestCommonSuffix(a, b)).length;
+}
+
+function commonPhonemePrefixLength(a: readonly string[], b: readonly string[]): number {
+  let length = 0;
+  while (length < a.length && length < b.length && a[length] === b[length]) {
+    length += 1;
   }
-  return null;
+  return length;
+}
+
+function getPhonInfo(phon: string): CandidatePhonInfo {
+  const phonemes = tokenizePhonemes(phon);
+  let lastVowelIndex = -1;
+  for (let index = phonemes.length - 1; index >= 0; index--) {
+    if (getPhonemeClass(phonemes[index]) === "vowel") {
+      lastVowelIndex = index;
+      break;
+    }
+  }
+  const first = phonemes[0];
+  const firstPhoneme =
+    first !== undefined && getPhonemeClass(first) !== undefined ? first : null;
+  return {
+    phonemes,
+    lastVowel: lastVowelIndex >= 0 ? phonemes[lastVowelIndex] : null,
+    phonTail: lastVowelIndex >= 0 ? phonemes.slice(lastVowelIndex).join("") : null,
+    firstPhoneme,
+  };
+}
+
+export function getLastVowelPhoneme(phon: string): string | null {
+  return getPhonInfo(phon).lastVowel;
+}
+
+export function getInitialPhoneme(phon: string): string | null {
+  return getPhonInfo(phon).firstPhoneme;
 }
 
 export function getInitialConsonant(phon: string): string | null {
-  const phonemes = tokenizePhonemes(phon);
-  if (phonemes.length === 0) return null;
-  return getPhonemeClass(phonemes[0]) === "consonant" ? phonemes[0] : null;
+  const first = getInitialPhoneme(phon);
+  return first !== null && getPhonemeClass(first) === "consonant" ? first : null;
 }
 
-function compareCandidates(
-  mode: RhymeMode,
-  a: CandidateMatch,
-  b: CandidateMatch,
-): number {
-  if (mode === "lettres") {
-    const lengthA = a.suffixLength ?? 0;
-    const lengthB = b.suffixLength ?? 0;
-    if (lengthA !== lengthB) return lengthB - lengthA;
-  }
-  if (a.entry.frequency !== b.entry.frequency) {
-    return b.entry.frequency - a.entry.frequency;
-  }
+export function getFamilyKey(frequency: number): string {
+  return String(frequency);
+}
+
+function compareTieBreakers(a: CandidateMatch, b: CandidateMatch): number {
   const wordComparison = compareStrings(a.entry.word, b.entry.word);
   if (wordComparison !== 0) return wordComparison;
   const phonComparison = compareStrings(a.entry.phon, b.entry.phon);
   if (phonComparison !== 0) return phonComparison;
   return a.entry.syllables - b.entry.syllables;
+}
+
+const TARGET_DERIVATIVE_RICHNESS_CAP = 2;
+
+function compareByTier(a: CandidateMatch, b: CandidateMatch): number {
+  return b.tier - a.tier;
+}
+
+function compareCandidates(
+  a: CandidateMatch,
+  b: CandidateMatch,
+  useAdjustedValues: boolean,
+): number {
+  const tierComparison = compareByTier(a, b);
+  if (tierComparison !== 0) return tierComparison;
+  if (useAdjustedValues) {
+    if (a.adjustedRichness !== b.adjustedRichness) {
+      return b.adjustedRichness - a.adjustedRichness;
+    }
+    if (a.isTargetDerivative !== b.isTargetDerivative) {
+      return a.isTargetDerivative ? 1 : -1;
+    }
+    if (a.effectiveFrequency !== b.effectiveFrequency) {
+      return b.effectiveFrequency - a.effectiveFrequency;
+    }
+  } else {
+    if (a.isTargetDerivative !== b.isTargetDerivative) {
+      return a.isTargetDerivative ? 1 : -1;
+    }
+    if (a.richness !== b.richness) return b.richness - a.richness;
+    if (a.entry.frequency !== b.entry.frequency) {
+      return b.entry.frequency - a.entry.frequency;
+    }
+  }
+  return compareTieBreakers(a, b);
+}
+
+function orderCandidates(candidates: CandidateMatch[]): CandidateMatch[] {
+  const baseOrder = [...candidates].sort((a, b) => compareCandidates(a, b, false));
+  const seenWords = new Set<string>();
+  const uniqueCandidates: CandidateMatch[] = [];
+  for (const candidate of baseOrder) {
+    if (seenWords.has(candidate.entry.word)) continue;
+    seenWords.add(candidate.entry.word);
+    uniqueCandidates.push(candidate);
+  }
+
+  const familyOccurrences = new Map<string, number>();
+  for (const candidate of uniqueCandidates) {
+    const groupKey = `${candidate.tier}|${
+      candidate.isTargetDerivative ? "derivative" : "direct"
+    }|${candidate.familyKey}`;
+    const occurrence = familyOccurrences.get(groupKey) ?? 0;
+    familyOccurrences.set(groupKey, occurrence + 1);
+    candidate.occurrence = occurrence;
+    const familyRichness = Math.max(0, candidate.richness - occurrence);
+    candidate.adjustedRichness = candidate.isTargetDerivative
+      ? Math.min(familyRichness, TARGET_DERIVATIVE_RICHNESS_CAP)
+      : familyRichness;
+    candidate.effectiveFrequency = candidate.entry.frequency / (occurrence + 1);
+  }
+
+  return uniqueCandidates.sort((a, b) => compareCandidates(a, b, true));
 }
 
 function buildEmptyResult(
@@ -154,10 +261,22 @@ export function searchRhymes(
     );
   }
 
+  const targetPronunciations: TargetPronunciation[] = [];
+  for (const entry of entries) {
+    if (entry.word !== normalizedQuery) continue;
+    const info = getPhonInfo(entry.phon);
+    targetPronunciations.push({
+      phon: entry.phon,
+      phonemes: info.phonemes,
+      lastVowel: info.lastVowel,
+      phonTail: info.phonTail,
+      firstPhoneme: info.firstPhoneme,
+    });
+  }
+
   let targetKeys: Set<string> | null = null;
   if (options.mode !== "lettres") {
-    const targetEntries = entries.filter((entry) => entry.word === normalizedQuery);
-    if (targetEntries.length === 0) {
+    if (targetPronunciations.length === 0) {
       return buildEmptyResult(
         options,
         "phonetics_unavailable",
@@ -168,11 +287,9 @@ export function searchRhymes(
       );
     }
     const keys = new Set<string>();
-    for (const entry of targetEntries) {
+    for (const target of targetPronunciations) {
       const key =
-        options.mode === "assonances"
-          ? getLastVowelPhoneme(entry.phon)
-          : getInitialConsonant(entry.phon);
+        options.mode === "assonances" ? target.lastVowel : target.firstPhoneme;
       if (key !== null) keys.add(key);
     }
     if (keys.size === 0) {
@@ -188,48 +305,96 @@ export function searchRhymes(
     targetKeys = keys;
   }
 
+  const queryLength = Array.from(normalizedQuery).length;
   const candidates: CandidateMatch[] = [];
   for (const entry of entries) {
     if (entry.word === normalizedQuery) continue;
     if (syllableFilter !== null && entry.syllables !== syllableFilter) continue;
 
+    const isTargetDerivative =
+      queryLength >= 3 && entry.word.startsWith(normalizedQuery);
+    const familyKey = getFamilyKey(entry.frequency);
+
     if (options.mode === "lettres") {
       const suffix = longestCommonSuffix(entry.word, normalizedQuery);
-      if (suffix.length > 0) {
-        candidates.push({
-          entry,
-          matched: suffix,
-          suffixLength: Array.from(suffix).length,
-        });
+      if (suffix.length === 0) continue;
+      let phoneticRichness = 0;
+      for (const target of targetPronunciations) {
+        phoneticRichness = Math.max(
+          phoneticRichness,
+          commonPhonemeSuffixLength(entry.phon, target.phon),
+        );
       }
+      const suffixLength = Array.from(suffix).length;
+      candidates.push({
+        entry,
+        matched: suffix,
+        suffixLength,
+        tier: suffixLength,
+        richness: phoneticRichness,
+        isTargetDerivative,
+        familyKey,
+        occurrence: 0,
+        adjustedRichness: 0,
+        effectiveFrequency: entry.frequency,
+      });
     } else if (options.mode === "assonances") {
-      const vowel = getLastVowelPhoneme(entry.phon);
-      if (vowel !== null && targetKeys?.has(vowel)) {
-        candidates.push({ entry, matched: vowel, suffixLength: null });
+      const info = getPhonInfo(entry.phon);
+      if (info.lastVowel === null || !targetKeys?.has(info.lastVowel)) continue;
+      let exactTail = false;
+      let phoneticRichness = 0;
+      for (const target of targetPronunciations) {
+        if (target.lastVowel !== info.lastVowel) continue;
+        if (target.phonTail === info.phonTail) exactTail = true;
+        phoneticRichness = Math.max(
+          phoneticRichness,
+          commonPhonemeSuffixLength(entry.phon, target.phon),
+        );
       }
+      candidates.push({
+        entry,
+        matched: info.lastVowel,
+        suffixLength: null,
+        tier: exactTail ? 1 : 0,
+        richness: phoneticRichness,
+        isTargetDerivative,
+        familyKey,
+        occurrence: 0,
+        adjustedRichness: 0,
+        effectiveFrequency: entry.frequency,
+      });
     } else {
-      const consonant = getInitialConsonant(entry.phon);
-      if (consonant !== null && targetKeys?.has(consonant)) {
-        candidates.push({ entry, matched: consonant, suffixLength: null });
+      const info = getPhonInfo(entry.phon);
+      if (info.firstPhoneme === null || !targetKeys?.has(info.firstPhoneme)) continue;
+      let prefixRichness = 0;
+      for (const target of targetPronunciations) {
+        if (target.firstPhoneme !== info.firstPhoneme) continue;
+        prefixRichness = Math.max(
+          prefixRichness,
+          commonPhonemePrefixLength(info.phonemes, target.phonemes),
+        );
       }
+      candidates.push({
+        entry,
+        matched: info.firstPhoneme,
+        suffixLength: null,
+        tier: 0,
+        richness: prefixRichness,
+        isTargetDerivative,
+        familyKey,
+        occurrence: 0,
+        adjustedRichness: 0,
+        effectiveFrequency: entry.frequency,
+      });
     }
   }
 
-  candidates.sort((a, b) => compareCandidates(options.mode, a, b));
-
-  const seenWords = new Set<string>();
-  const uniqueCandidates: CandidateMatch[] = [];
-  for (const candidate of candidates) {
-    if (seenWords.has(candidate.entry.word)) continue;
-    seenWords.add(candidate.entry.word);
-    uniqueCandidates.push(candidate);
-  }
-
-  const total = uniqueCandidates.length;
+  const orderedCandidates = orderCandidates(candidates);
+  const total = orderedCandidates.length;
   const totalPages = total === 0 ? 0 : Math.ceil(total / pageSize);
   const page = total === 0 ? 1 : Math.min(requestedPage, totalPages);
   const start = (page - 1) * pageSize;
-  const results: RhymeMatch[] = uniqueCandidates
+  const results: RhymeMatch[] = orderedCandidates
     .slice(start, start + pageSize)
     .map((candidate) => ({
       word: candidate.entry.word,

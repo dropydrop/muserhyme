@@ -128,14 +128,18 @@ Le moteur est dans `lib/rhyme-engine.ts`. Il est indépendant de React et ne fai
 ### Modes
 
 - **`lettres`** : compare les suffixes orthographiques après normalisation NFC + minuscules, accents conservés. Tout suffixe commun non vide compte (longueur minimale 1 caractère). Le mot cible est exclu. Une graphie absente du dictionnaire peut être recherchée dans ce mode à partir de son orthographe.
-- **`assonances`** : compare la **dernière voyelle phonémique** du mot, au sens de la classe « voyelles » de Lexique 3. Les consonnes et semi-voyelles ne font pas partie de la clé ; le `°` final est traité comme une voyelle documentée. La comparaison est exacte (`e` et `E` restent distincts, `O` et `o` aussi).
-- **`alliterations`** : compare la **consonne initiale**, c'est-à-dire le premier phonème uniquement s'il appartient à la classe « consonnes ». Un mot commençant par une voyelle n'a pas de clé. Par convention, un mot commençant par une semi-voyelle (`j`, `8`, `w`) n'a pas non plus de clé, car les semi-voyelles ne sont pas reclassées en consonnes.
+- **`assonances`** : compare la **dernière voyelle phonémique** du mot, au sens de la classe « voyelles » de Lexique 3. Les consonnes et semi-voyelles ne font pas partie de la clé ; le `°` final est traité comme une voyelle documentée. La comparaison est exacte (`e` et `E` restent distincts, `O` et `o` aussi). Tous les candidats partageant cette voyelle sont retournés ; le tri donne ensuite priorité à ceux dont la fin phonétique depuis cette voyelle est identique à celle du mot cible.
+- **`alliterations`** : compare le **premier phonème** du mot, quelle que soit sa classe (consonne, voyelle ou semi-voyelle). Les initiales vocaliques et semi-vocaliques sont donc des clés d’allitération valides.
 
 ### Variantes, tri et pagination
 
-- Une graphie peut avoir plusieurs prononciations : le mot cible est représenté par l'ensemble des clés de ses variantes ; un candidat est retenu si au moins une de ses variantes correspond.
-- Les résultats sont dédupliqués par graphie. La variante conservée est la mieux classée : longueur du suffixe commun (mode `lettres`), puis fréquence décroissante, puis ordre déterministe (mot, phon, syllabes).
-- Tri : en `lettres`, longueur du suffixe commun décroissante puis fréquence décroissante ; en `assonances` et `alliterations`, correspondance phonémique exacte puis fréquence décroissante ; départage déterministe par mot, phon puis syllabes.
+- Une graphie peut avoir plusieurs prononciations : le mot cible est représenté par l’ensemble des clés de ses variantes ; un candidat est retenu si au moins une de ses variantes correspond.
+- Les résultats sont dédupliqués par graphie. La variante conservée est la mieux classée avant diversification : niveau de correspondance, richesse phonétique, fréquence décroissante, puis ordre déterministe (mot, `phon`, syllabes).
+- **Niveau de correspondance** : longueur du suffixe orthographique commun en `lettres` ; en `assonances`, queue phonétique exacte depuis la dernière voyelle prioritaire sur une simple voyelle commune ; en `alliterations`, toutes les correspondances sont au même niveau.
+- **Richesse phonétique** : longueur du suffixe phonétique commun avec le mot cible en `lettres` et `assonances`, longueur du préfixe phonétique commun en `alliterations`.
+- **Diversification des familles** : dans Lexique 3, la fréquence utilisée (`freqlemfilms2`) est une fréquence de lemme répétée sur ses formes fléchies. À défaut de lemme dans le dictionnaire, le moteur utilise la fréquence exacte comme signature de famille heuristique. Pour chaque groupe « niveau + statut de dérivé + fréquence », l’occurrence `n` (à partir de 0) retire `n` à la richesse (`adjustedRichness = max(0, richesse - n)`) et amortit la fréquence (`effectiveFrequency = fréquence / (n + 1)`). Cela évite qu’une même série de formes conjuguées ou de pluriels occupe les premières pages. Limite : des lemmes distincts ayant la même fréquence arrondie peuvent être regroupés, et cette signature ne reconnaît pas toutes les familles morphologiques.
+- **Dérivés directs du mot cible** : un candidat commençant par le mot recherché (au moins 3 caractères, par exemple un pluriel, un féminin ou une forme conjuguée) voit sa richesse phonétique plafonnée à 2 phonèmes. À richesse ajustée égale, il est classé après les candidats non dérivés ; il reste ainsi visible sans dominer les résultats.
+- **Tri final** : niveau de correspondance décroissant, richesse ajustée décroissante, non-dérivés avant dérivés directs, fréquence effective décroissante, puis départage déterministe par mot, `phon` et syllabes.
 - Le filtre de syllabes compare strictement `nbsyll` (aucun recalcul).
 - Pagination : 50 résultats par page par défaut ; une page hors limites est ramenée à la dernière page disponible.
 
@@ -146,7 +150,7 @@ Le moteur est dans `lib/rhyme-engine.ts`. Il est indépendant de React et ne fai
 - `ok` : recherche effectuée (la liste peut être vide) ;
 - `empty_query` : requête vide après normalisation ;
 - `phonetics_unavailable` : mot absent du dictionnaire en mode `assonances` ou `alliterations` ;
-- `no_key` : mot présent, mais sans clé phonétique exploitable pour le mode demandé (par exemple initiale vocalique ou semi-vocalique en `alliterations`).
+- `no_key` : mot présent, mais sans clé phonétique exploitable pour le mode demandé (par exemple aucune voyelle phonétique en `assonances`, ou aucun phonème initial en `alliterations`).
 
 ## Structure
 

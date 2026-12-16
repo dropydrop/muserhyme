@@ -43,7 +43,7 @@ function MatchDescription({ match, mode }: { match: RhymeMatch; mode: RhymeMode 
   }
   return (
     <>
-      Consonne initiale <code className="rounded-md bg-stone-100 px-1.5 py-0.5 font-mono font-semibold text-stone-900 dark:bg-stone-800 dark:text-stone-100">{match.matched}</code>
+      Phonème initial <code className="rounded-md bg-stone-100 px-1.5 py-0.5 font-mono font-semibold text-stone-900 dark:bg-stone-800 dark:text-stone-100">{match.matched}</code>
     </>
   );
 }
@@ -97,7 +97,7 @@ export function ResultsPanel({ result }: { result: RhymeSearchResult | null }) {
           </h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-600 dark:text-stone-300">
             Saisissez un mot et choisissez un type de rime. Les résultats sont classés par
-            pertinence puis par fréquence d’usage.
+            pertinence puis par fréquence d’usage, en diversifiant les familles de mots.
           </p>
 
           <div className="mt-6">
@@ -124,9 +124,9 @@ export function ResultsPanel({ result }: { result: RhymeSearchResult | null }) {
             <p>
               <span className="font-medium text-stone-800 dark:text-stone-100">Lettres</span> : terminaisons
               écrites communes. <span className="font-medium text-stone-800 dark:text-stone-100">Assonances</span> :
-              même dernière voyelle phonétique.{" "}
-              <span className="font-medium text-stone-800 dark:text-stone-100">Allitérations</span> : même consonne
-              initiale.
+              même dernière voyelle phonétique, avec priorité à la même finale phonétique.{" "}
+              <span className="font-medium text-stone-800 dark:text-stone-100">Allitérations</span> : même phonème
+              initial, voyelles et semi-voyelles comprises.
             </p>
           </div>
         </div>
@@ -181,7 +181,7 @@ export function ResultsPanel({ result }: { result: RhymeSearchResult | null }) {
     const explanation =
       result.mode === "assonances"
         ? "ne contient aucune voyelle phonétique exploitable"
-        : "ne commence pas par une consonne (initiale vocalique ou semi-vocalique)";
+        : "ne contient aucun phonème initial exploitable";
     return (
       <section
         aria-label="Résultats de recherche"
