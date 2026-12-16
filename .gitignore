@@ -21,3 +21,4 @@ next-env.d.ts
 
 # données locales (ne pas commiter le TSV Lexique 3)
 /data/lexique.tsv
+tests/rhyme-engine.test.ts
