@@ -153,7 +153,7 @@ export function SearchControls({
                     <span className="text-sm font-semibold">
                       {RHYME_MODE_LABELS[option]}
                     </span>
-                    <span className="mt-0.5 text-xs opacity-70 dark:opacity-100">
+                    <span className="mt-0.5 text-xs leading-snug opacity-70 dark:opacity-100">
                       {RHYME_MODE_HINTS[option]}
                     </span>
                   </span>

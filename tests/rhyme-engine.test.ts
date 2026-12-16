@@ -2,9 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadDictionary } from "../lib/dictionary";
 import {
-  getInitialConsonant,
+  getConsonantPhonemes,
   getLastVowelPhoneme,
-  longestCommonSuffix,
+  getRhymeKey,
+  getRhymeSyllables,
+  getVowelPhonemes,
   searchRhymes,
 } from "../lib/rhyme-engine";
 import type { DictionaryEntry } from "../lib/types";
@@ -24,7 +26,25 @@ function pickEntries(
   });
 }
 
-test("segmentation phonémique : dernière voyelle et consonne initiale", () => {
+function resultWords(result: ReturnType<typeof searchRhymes>): string[] {
+  return result.results.map((candidate) => candidate.word);
+}
+
+function resultSet(result: ReturnType<typeof searchRhymes>): Set<string> {
+  return new Set(resultWords(result));
+}
+
+function isSubsequence(needle: string, haystack: string): boolean {
+  let index = 0;
+  for (const symbol of needle) {
+    index = haystack.indexOf(symbol, index);
+    if (index === -1) return false;
+    index += 1;
+  }
+  return true;
+}
+
+test("segmentation phonémique : clé de rime et séquences de voyelles et de consonnes", () => {
   assert.equal(getLastVowelPhoneme("b§ZuR"), "u");
   assert.equal(getLastVowelPhoneme("S°m5"), "5");
   assert.equal(getLastVowelPhoneme("9j"), "9");
@@ -32,114 +52,248 @@ test("segmentation phonémique : dernière voyelle et consonne initiale", () => 
   assert.equal(getLastVowelPhoneme("k9R"), "9");
   assert.equal(getLastVowelPhoneme("bj5"), "5");
   assert.equal(getLastVowelPhoneme("@f@"), "@");
-  assert.equal(getLastVowelPhoneme("Z°"), "°");
+  assert.equal(getLastVowelPhoneme("Z°"), null);
   assert.equal(getLastVowelPhoneme("n"), null);
 
-  assert.equal(getInitialConsonant("b§ZuR"), "b");
-  assert.equal(getInitialConsonant("S°m5"), "S");
-  assert.equal(getInitialConsonant("Zn"), "Z");
-  assert.equal(getInitialConsonant("ami"), null);
-  assert.equal(getInitialConsonant("wazo"), null);
-  assert.equal(getInitialConsonant("j2"), null);
-  assert.equal(getInitialConsonant("8it"), null);
-  assert.equal(getInitialConsonant(""), null);
+  assert.equal(getRhymeKey("b§ZuR"), "uR");
+  assert.equal(getRhymeKey("amuR"), "uR");
+  assert.equal(getRhymeKey("bl@S°"), "@S°");
+  assert.equal(getRhymeKey("tabl"), "abl");
+  assert.equal(getRhymeKey("pRobabl°"), "abl°");
+  assert.equal(getRhymeKey("solEj"), "Ej");
+  assert.equal(getRhymeKey("Z°"), "°");
+  assert.equal(getRhymeKey("n"), null);
+
+  assert.deepEqual(getVowelPhonemes("bl@S°"), ["@", "°"]);
+  assert.deepEqual(getVowelPhonemes("amuR"), ["a", "u"]);
+  assert.deepEqual(getVowelPhonemes("Z°"), ["°"]);
+  assert.deepEqual(getVowelPhonemes("n"), []);
+
+  assert.equal(getRhymeSyllables("amuR"), 1);
+  assert.equal(getRhymeSyllables("bl@S°"), 2);
+  assert.equal(getRhymeSyllables("tabl"), 1);
+  assert.equal(getRhymeSyllables("solEj"), 1);
+  assert.equal(getRhymeSyllables("Z°"), 1);
+  assert.equal(getRhymeSyllables("pRobabl°"), 2);
+  assert.equal(getRhymeSyllables("n"), null);
+
+  assert.deepEqual(getConsonantPhonemes("b§ZuR"), ["b", "Z", "R"]);
+  assert.deepEqual(getConsonantPhonemes("S°m5"), ["S", "m"]);
+  assert.deepEqual(getConsonantPhonemes("Zn"), ["Z", "n"]);
+  assert.deepEqual(getConsonantPhonemes("ami"), ["m"]);
+  assert.deepEqual(getConsonantPhonemes("wazo"), ["z"]);
+  assert.deepEqual(getConsonantPhonemes("j2"), []);
+  assert.deepEqual(getConsonantPhonemes("8it"), ["t"]);
+  assert.deepEqual(getConsonantPhonemes(""), []);
 });
 
-test("suffixe orthographique commun en unités Unicode, accents conservés", () => {
-  assert.equal(longestCommonSuffix("amour", "bonjour"), "our");
-  assert.equal(longestCommonSuffix("café", "cafe"), "");
-  assert.equal(longestCommonSuffix("café", "été"), "é");
-  assert.equal(longestCommonSuffix("fille", "bille"), "ille");
+test("normalisation de la requête : espaces, casse et accents", async () => {
+  const { entries } = await dictionaryPromise;
+  const result = searchRhymes(entries, "  CAFÉ ", { mode: "rimes" });
+
+  assert.equal(result.status, "ok");
+  assert.equal(result.normalizedQuery, "café");
+  assert.ok(result.results.some((candidate) => candidate.word === "coiffer"));
+  assert.ok(!result.results.some((candidate) => candidate.word === "café"));
 });
 
-test("recherche d'un mot connu dans les trois modes", async () => {
+test("recherche d’un mot connu dans les modes rimes, assonances et allitérations", async () => {
   const { entries } = await dictionaryPromise;
 
-  const assonances = searchRhymes(entries, "amour", { mode: "assonances" });
+  const rimes = searchRhymes(entries, "amour", { mode: "rimes", pageSize: 1000 });
+  assert.equal(rimes.status, "ok");
+  assert.ok(rimes.results.every((candidate) => candidate.matched === "uR"));
+  const rimeWords = new Set(resultWords(rimes));
+  assert.ok(rimeWords.has("jour"));
+  assert.ok(rimeWords.has("toujours"));
+  assert.ok(rimeWords.has("humour"));
+  assert.ok(!rimeWords.has("bonheur"));
+  assert.ok(!rimeWords.has("coup"));
+
+  const assonances = searchRhymes(entries, "amour", {
+    mode: "assonances",
+    pageSize: 5000,
+  });
   assert.equal(assonances.status, "ok");
-  assert.ok(assonances.total > 0);
-  assert.ok(assonances.results.every((result) => result.matched === "u"));
-  const assonanceWords = new Set(assonances.results.map((result) => result.word));
+  assert.ok(
+    assonances.results.every(
+      (candidate) => candidate.matched.length > 0 && isSubsequence(candidate.matched, "au"),
+    ),
+  );
+  const assonanceWords = new Set(resultWords(assonances));
+  assert.ok(assonanceWords.has("amours"));
+  assert.ok(assonanceWords.has("partout"));
   assert.ok(assonanceWords.has("jour"));
   assert.ok(assonanceWords.has("toujours"));
   assert.ok(assonanceWords.has("coup"));
 
-  const alliterations = searchRhymes(entries, "bonjour", { mode: "alliterations" });
+  const alliterations = searchRhymes(entries, "bonjour", {
+    mode: "alliterations",
+    pageSize: 5000,
+  });
   assert.equal(alliterations.status, "ok");
-  assert.ok(alliterations.results.every((result) => result.matched === "b"));
-  const alliterationWords = new Set(alliterations.results.map((result) => result.word));
+  assert.ok(
+    alliterations.results.every(
+      (candidate) => candidate.matched.length > 0 && isSubsequence(candidate.matched, "bZR"),
+    ),
+  );
+  const alliterationWords = new Set(resultWords(alliterations));
+  assert.ok(alliterationWords.has("jour"));
   assert.ok(alliterationWords.has("bien"));
   assert.ok(alliterationWords.has("bon"));
   assert.ok(alliterationWords.has("beau"));
-
-  const lettres = searchRhymes(entries, "amour", { mode: "lettres" });
-  assert.equal(lettres.status, "ok");
-  assert.ok(lettres.results.every((result) => result.suffixLength !== null));
-  const jour = lettres.results.find((result) => result.word === "jour");
-  assert.equal(jour?.matched, "our");
-  assert.equal(jour?.suffixLength, 3);
-  assert.equal(lettres.results[0].word, "humour");
-  assert.equal(lettres.results[0].matched, "mour");
-  assert.equal(lettres.results[0].suffixLength, 4);
-  assert.equal(lettres.results[1].word, "pour");
-  assert.equal(lettres.results[1].matched, "our");
+  assert.ok(
+    alliterations.results.some(
+      (candidate) => candidate.word === "jour" && candidate.matched === "ZR",
+    ),
+  );
 });
 
 test("le mot cible est exclu des résultats dans tous les modes", async () => {
   const { entries } = await dictionaryPromise;
-  for (const mode of ["lettres", "assonances", "alliterations"] as const) {
+  for (const mode of ["rimes", "assonances", "alliterations"] as const) {
     const result = searchRhymes(entries, "bonjour", { mode });
     assert.equal(result.status, "ok");
     assert.ok(result.results.every((candidate) => candidate.word !== "bonjour"));
   }
-
-  const fils = searchRhymes(entries, "fils", { mode: "lettres" });
-  assert.ok(fils.results.every((candidate) => candidate.word !== "fils"));
 });
 
-test("assonance : dernière voyelle seule, pas la rime phonétique complète", async () => {
+test("assonance : au moins une voyelle commune, nombre de voyelles puis fréquence", async () => {
   const { entries } = await dictionaryPromise;
-  const result = searchRhymes(entries, "amour", { mode: "assonances" });
-  const words = new Set(result.results.map((candidate) => candidate.word));
+  const result = searchRhymes(entries, "amour", {
+    mode: "assonances",
+    pageSize: 20000,
+  });
+  const words = resultSet(result);
+  const rank = (word: string) => result.results.findIndex((candidate) => candidate.word === word);
 
   assert.equal(result.status, "ok");
-  assert.ok(result.results.every((candidate) => candidate.matched === "u"));
+  assert.ok(
+    result.results.every(
+      (candidate) => candidate.matched.length > 0 && isSubsequence(candidate.matched, "au"),
+    ),
+  );
+  assert.deepEqual(resultWords(result).slice(0, 5), [
+    "amours",
+    "partout",
+    "amoureuse",
+    "amoureuses",
+    "amoureux",
+  ]);
+  assert.ok(words.has("amours"));
   assert.ok(words.has("jour"));
-  assert.ok(words.has("coup"));
+  assert.ok(words.has("courir"));
   assert.ok(words.has("toujours"));
+  assert.ok(words.has("coup"));
   assert.ok(!words.has("bonheur"));
-  assert.ok(!words.has("courir"));
   assert.ok(!words.has("peur"));
+  assert.ok(!words.has("amour"));
+  assert.ok(rank("amours") < rank("partout"));
+  assert.ok(rank("partout") < rank("jour"));
+  assert.ok(rank("amours") < rank("jour"));
+  assert.equal(
+    result.results.find((candidate) => candidate.word === "amours")?.matched,
+    "au",
+  );
+  assert.equal(
+    result.results.find((candidate) => candidate.word === "jour")?.matched,
+    "u",
+  );
+  assert.equal(
+    result.results.find((candidate) => candidate.word === "courir")?.matched,
+    "u",
+  );
 });
 
 test("assonance : les semi-voyelles ne sont ni voyelles ni consonnes", async () => {
   const { entries } = await dictionaryPromise;
-  const result = searchRhymes(entries, "oeil", { mode: "assonances" });
-  const words = new Set(result.results.map((candidate) => candidate.word));
+  const result = searchRhymes(entries, "oeil", {
+    mode: "assonances",
+    pageSize: 100000,
+  });
+  const words = resultSet(result);
 
   assert.equal(result.status, "ok");
   assert.ok(result.results.every((candidate) => candidate.matched === "9"));
   assert.ok(words.has("coeur"));
   assert.ok(words.has("fleur"));
-  assert.ok(!words.has("fille"));
   assert.ok(!words.has("peur"));
+  assert.ok(words.has("feuille"));
+  assert.ok(!words.has("fille"));
+  assert.ok(!words.has("oui"));
+  assert.ok(!words.has("yeux"));
   assert.ok(!words.has("oeil"));
 });
 
-test("assonance : le schwa final ° est une voyelle documentée", async () => {
+test("assonance : le schwa ° fait partie de la séquence des voyelles", async () => {
   const { entries } = await dictionaryPromise;
-  const result = searchRhymes(entries, "je", { mode: "assonances" });
-  const words = new Set(result.results.map((candidate) => candidate.word));
 
-  assert.equal(result.status, "ok");
-  assert.ok(result.results.every((candidate) => candidate.matched === "°"));
-  assert.ok(words.has("de"));
-  assert.ok(words.has("que"));
-  assert.ok(words.has("le"));
-  assert.ok(!words.has("je"));
+  const je = searchRhymes(entries, "je", {
+    mode: "assonances",
+    pageSize: 20000,
+  });
+  assert.equal(je.status, "ok");
+  assert.ok(je.total > 0);
+  assert.ok(je.results.every((candidate) => candidate.matched === "°"));
+  assert.ok(!resultSet(je).has("je"));
+
+  const blancheEntry = pickEntries(entries, [["blanche", "bl@S°"]])[0];
+  const blanche = searchRhymes(
+    [
+      blancheEntry,
+      { word: "tranche", phon: "tR@S°", syllables: 2, frequency: 5 },
+      { word: "je", phon: "Z°", syllables: 1, frequency: 100 },
+    ],
+    "blanche",
+    { mode: "assonances", pageSize: 100 },
+  );
+  assert.equal(blanche.status, "ok");
+  assert.deepEqual(resultWords(blanche), ["tranche", "je"]);
+  assert.equal(
+    blanche.results.find((candidate) => candidate.word === "tranche")?.matched,
+    "@°",
+  );
+  assert.equal(
+    blanche.results.find((candidate) => candidate.word === "je")?.matched,
+    "°",
+  );
 });
 
-test("allitération : consonne initiale, pas consonne finale", async () => {
+test("écho riche : sous-séquence dans le même ordre et nombre de phonèmes communs", () => {
+  const assonanceFixture: DictionaryEntry[] = [
+    { word: "cible", phon: "abu", syllables: 2, frequency: 10 },
+    { word: "echo", phon: "au", syllables: 1, frequency: 10 },
+    { word: "inverse", phon: "ua", syllables: 1, frequency: 500 },
+    { word: "a", phon: "a", syllables: 1, frequency: 20 },
+  ];
+  const assonances = searchRhymes(assonanceFixture, "cible", {
+    mode: "assonances",
+    pageSize: 100,
+  });
+  assert.equal(assonances.status, "ok");
+  assert.deepEqual(resultWords(assonances), ["echo", "inverse", "a"]);
+  assert.equal(assonances.results[0].matched, "au");
+  assert.equal(assonances.results[1].matched.length, 1);
+  assert.equal(assonances.results[2].matched, "a");
+
+  const alliterationFixture: DictionaryEntry[] = [
+    { word: "cible", phon: "b§ZuR", syllables: 2, frequency: 10 },
+    { word: "jour", phon: "ZuR", syllables: 1, frequency: 20 },
+    { word: "inverse", phon: "R°Z°", syllables: 2, frequency: 500 },
+    { word: "bon", phon: "b§", syllables: 1, frequency: 100 },
+  ];
+  const alliterations = searchRhymes(alliterationFixture, "cible", {
+    mode: "alliterations",
+    pageSize: 100,
+  });
+  assert.equal(alliterations.status, "ok");
+  assert.deepEqual(resultWords(alliterations), ["jour", "inverse", "bon"]);
+  assert.equal(alliterations.results[0].matched, "ZR");
+  assert.equal(alliterations.results[1].matched.length, 1);
+  assert.equal(alliterations.results[2].matched, "b");
+});
+
+test("allitération : au moins une consonne commune, pas seulement l’initiale", async () => {
   const { entries } = await dictionaryPromise;
   const fixture = pickEntries(entries, [
     ["chat", "Sa"],
@@ -153,227 +307,131 @@ test("allitération : consonne initiale, pas consonne finale", async () => {
     ["marche", "maRS"],
     ["gauche", "goS"],
   ]);
-  const result = searchRhymes(fixture, "chat", { mode: "alliterations" });
+  const result = searchRhymes(fixture, "chat", {
+    mode: "alliterations",
+    pageSize: 100,
+  });
+  const words = resultSet(result);
 
   assert.equal(result.status, "ok");
-  assert.deepEqual(
-    result.results.map((candidate) => [candidate.word, candidate.matched]),
-    [
-      ["chose", "S"],
-      ["chez", "S"],
-      ["cheval", "S"],
-      ["chemin", "S"],
-      ["chanson", "S"],
-      ["chaud", "S"],
-    ],
-  );
-  const words = new Set(result.results.map((candidate) => candidate.word));
-  assert.ok(!words.has("bouche"));
-  assert.ok(!words.has("marche"));
-  assert.ok(!words.has("gauche"));
+  assert.ok(result.results.every((candidate) => candidate.matched === "S"));
+  assert.ok(words.has("chose"));
+  assert.ok(words.has("chez"));
+  assert.ok(words.has("cheval"));
+  assert.ok(words.has("chemin"));
+  assert.ok(words.has("chanson"));
+  assert.ok(words.has("chaud"));
+  assert.ok(words.has("bouche"));
+  assert.ok(words.has("marche"));
+  assert.ok(words.has("gauche"));
   assert.ok(!words.has("chat"));
 });
 
-test("allitération : pas de clé pour un mot à initiale vocalique ou semi-vocalique", async () => {
+test("allitérations : aucune consonne donne no_key ; une initiale vocalique ne disqualifie plus", async () => {
   const { entries } = await dictionaryPromise;
-  for (const word of ["amour", "oiseau", "yeux", "huit", "est"]) {
-    const result = searchRhymes(entries, word, { mode: "alliterations" });
+
+  for (const word of ["yeux", "oui"]) {
+    const result = searchRhymes(entries, word, {
+      mode: "alliterations",
+      pageSize: 5000,
+    });
     assert.equal(result.status, "no_key", word);
-    assert.equal(result.total, 0);
-    assert.deepEqual(result.results, []);
+    assert.equal(result.total, 0, word);
+    assert.deepEqual(result.results, [], word);
   }
+
+  for (const word of ["amour", "oiseau", "huit"]) {
+    const result = searchRhymes(entries, word, {
+      mode: "alliterations",
+      pageSize: 5000,
+    });
+    assert.equal(result.status, "ok", word);
+    assert.ok(result.total > 0, word);
+  }
+
+  const noConsonant = searchRhymes(
+    [{ word: "x", phon: "", syllables: 1, frequency: 10 }],
+    "x",
+    { mode: "alliterations" },
+  );
+  assert.equal(noConsonant.status, "no_key");
+  assert.deepEqual(noConsonant.results, []);
+
+  const noVowel = searchRhymes(
+    [{ word: "n", phon: "n", syllables: 1, frequency: 10 }],
+    "n",
+    { mode: "assonances" },
+  );
+  assert.equal(noVowel.status, "no_key");
+  assert.deepEqual(noVowel.results, []);
+
+  const consonantOnly = searchRhymes(
+    [{ word: "n", phon: "n", syllables: 1, frequency: 10 }],
+    "n",
+    { mode: "alliterations" },
+  );
+  assert.equal(consonantOnly.status, "ok");
+  assert.equal(consonantOnly.total, 0);
 });
 
-test("filtre de syllabes exact en assonance et en lettres", async () => {
+test("filtre de syllabes : actif uniquement en Rimes", async () => {
   const { entries } = await dictionaryPromise;
 
-  const oneSyllable = searchRhymes(entries, "amour", {
-    mode: "assonances",
+  const oneRime = searchRhymes(entries, "amour", {
+    mode: "rimes",
     syllables: 1,
   });
-  assert.equal(oneSyllable.status, "ok");
-  assert.ok(oneSyllable.results.every((candidate) => candidate.syllables === 1));
-  const oneWords = new Set(oneSyllable.results.map((candidate) => candidate.word));
-  assert.ok(oneWords.has("jour"));
-  assert.ok(oneWords.has("coup"));
-  assert.ok(!oneWords.has("toujours"));
-  assert.ok(!oneWords.has("bonjour"));
+  assert.equal(oneRime.status, "ok");
+  assert.equal(oneRime.syllableFilter, 1);
+  assert.ok(oneRime.results.every((candidate) => candidate.rhymeSyllables === 1));
+  const oneWords = new Set(resultWords(oneRime));
+  assert.ok(oneWords.has("toujours"));
+  assert.ok(oneWords.has("bonjour"));
 
-  const twoSyllables = searchRhymes(entries, "amour", {
-    mode: "assonances",
+  const deuxRimes = searchRhymes(entries, "amour", {
+    mode: "rimes",
     syllables: 2,
   });
-  assert.equal(twoSyllables.status, "ok");
-  assert.ok(twoSyllables.results.every((candidate) => candidate.syllables === 2));
-  const twoWords = new Set(twoSyllables.results.map((candidate) => candidate.word));
-  assert.ok(twoWords.has("toujours"));
-  assert.ok(twoWords.has("bonjour"));
-  assert.ok(!twoWords.has("jour"));
-  assert.ok(!twoWords.has("coup"));
+  assert.equal(deuxRimes.syllableFilter, 2);
+  assert.ok(deuxRimes.results.every((candidate) => candidate.rhymeSyllables === 2));
 
-  const lettersOne = searchRhymes(entries, "amour", {
-    mode: "lettres",
-    syllables: 1,
-  });
-  assert.equal(lettersOne.status, "ok");
-  assert.ok(lettersOne.results.every((candidate) => candidate.syllables === 1));
-  assert.ok(!lettersOne.results.some((candidate) => candidate.word === "bonheur"));
-});
-
-test("variante retenue selon le filtre de syllabes", async () => {
-  const { entries } = await dictionaryPromise;
-  const fixture = pickEntries(entries, [
-    ["enfant", "@f@"],
-    ["parent", "paR@"],
-    ["parent", "paR"],
-  ]);
-
-  const withoutFilter = searchRhymes(fixture, "enfant", { mode: "assonances" });
-  assert.equal(withoutFilter.status, "ok");
-  assert.equal(withoutFilter.total, 1);
-  assert.equal(withoutFilter.results[0].word, "parent");
-  assert.equal(withoutFilter.results[0].phon, "paR@");
-  assert.equal(withoutFilter.results[0].syllables, 2);
-  assert.equal(withoutFilter.results[0].frequency, 188.38);
-  assert.equal(withoutFilter.results[0].matched, "@");
-
-  const oneSyllable = searchRhymes(fixture, "enfant", {
+  const assOne = searchRhymes(entries, "amour", {
     mode: "assonances",
     syllables: 1,
   });
-  assert.equal(oneSyllable.status, "ok");
-  assert.equal(oneSyllable.total, 0);
-  assert.deepEqual(oneSyllable.results, []);
+  const assNone = searchRhymes(entries, "amour", { mode: "assonances" });
+  assert.equal(assOne.status, "ok");
+  assert.equal(assOne.syllableFilter, null);
+  assert.deepEqual(assOne, assNone);
 
-  const twoSyllables = searchRhymes(fixture, "enfant", {
-    mode: "assonances",
-    syllables: 2,
+  const allItOne = searchRhymes(entries, "bonjour", {
+    mode: "alliterations",
+    syllables: 1,
   });
-  assert.equal(twoSyllables.total, 1);
-  assert.equal(twoSyllables.results[0].phon, "paR@");
+  const allItNone = searchRhymes(entries, "bonjour", { mode: "alliterations" });
+  assert.equal(allItOne.status, "ok");
+  assert.equal(allItOne.syllableFilter, null);
+  assert.deepEqual(allItOne, allItNone);
 });
 
-test("mots accentués : lettres conservent les accents et la casse est normalisée", async () => {
-  const { entries } = await dictionaryPromise;
+test("variante retenue selon le filtre de syllabes en Rimes", async () => {
+  const fixture: DictionaryEntry[] = [
+    { word: "blanche", phon: "bl@S°", syllables: 2, frequency: 100 },
+    { word: "franche", phon: "fR@S°", syllables: 2, frequency: 90 },
+    { word: "table", phon: "tabl", syllables: 1, frequency: 80 },
+  ];
 
-  const accented = searchRhymes(entries, "  CAFÉ ", { mode: "lettres" });
-  assert.equal(accented.status, "ok");
-  assert.equal(accented.normalizedQuery, "café");
-  assert.equal(accented.results[0].word, "bouffé");
-  assert.equal(accented.results[0].matched, "fé");
-  assert.equal(accented.results[0].suffixLength, 2);
-  const ete = accented.results.find((candidate) => candidate.word === "été");
-  assert.equal(ete?.matched, "é");
-  assert.equal(ete?.suffixLength, 1);
-  assert.ok(!accented.results.some((candidate) => candidate.word === "café"));
-  assert.ok(!accented.results.some((candidate) => candidate.word === "être"));
-  assert.ok(!accented.results.some((candidate) => candidate.word === "année"));
+  const un = searchRhymes(fixture, "blanche", { mode: "rimes", syllables: 1 });
+  assert.equal(un.status, "ok");
+  assert.equal(un.total, 0);
+  assert.deepEqual(un.results, []);
 
-  const unaccented = searchRhymes(entries, "cafe", {
-    mode: "lettres",
-    pageSize: 5000,
-  });
-  assert.equal(unaccented.status, "ok");
-  assert.equal(unaccented.results.length, unaccented.total);
-  assert.ok(unaccented.results.some((candidate) => candidate.word === "être"));
-  assert.ok(unaccented.results.some((candidate) => candidate.word === "année"));
-  assert.ok(!unaccented.results.some((candidate) => candidate.word === "été"));
-  assert.ok(!unaccented.results.some((candidate) => candidate.word === "café"));
-});
-
-test("assonance exacte e / E sur mot accentué", async () => {
-  const { entries } = await dictionaryPromise;
-  const result = searchRhymes(entries, "café", { mode: "assonances" });
-  const words = new Set(result.results.map((candidate) => candidate.word));
-
-  assert.equal(result.status, "ok");
-  assert.ok(result.results.every((candidate) => candidate.matched === "e"));
-  assert.ok(words.has("été"));
-  assert.ok(!words.has("être"));
-  assert.ok(!words.has("père"));
-  assert.ok(!words.has("paix"));
-  assert.ok(!words.has("café"));
-});
-
-test("homographes : toutes les prononciations du mot cible sont utilisées", async () => {
-  const { entries } = await dictionaryPromise;
-  const fixture = pickEntries(entries, [
-    ["est", "e"],
-    ["est", "Est"],
-    ["été", "ete"],
-    ["café", "kafe"],
-    ["être", "EtR"],
-    ["père", "pER"],
-  ]);
-
-  const result = searchRhymes(fixture, "est", { mode: "assonances" });
-  assert.equal(result.status, "ok");
-  assert.deepEqual(
-    result.results.map((candidate) => [candidate.word, candidate.matched]),
-    [
-      ["été", "e"],
-      ["être", "E"],
-      ["père", "E"],
-      ["café", "e"],
-    ],
-  );
-  assert.ok(result.results.every((candidate) => candidate.word !== "est"));
-});
-
-test("déduplication des résultats : une seule ligne par graphie, meilleure variante", async () => {
-  const { entries } = await dictionaryPromise;
-  const fixture = pickEntries(entries, [
-    ["ami", "ami"],
-    ["amie", "ami"],
-    ["oui", "wi"],
-    ["petit", "p°ti"],
-    ["petite", "p°tit"],
-    ["fils", "fis"],
-    ["fils", "fil"],
-  ]);
-
-  const result = searchRhymes(fixture, "ami", { mode: "assonances" });
-  assert.equal(result.status, "ok");
-  assert.equal(result.total, 5);
-  assert.equal(new Set(result.results.map((candidate) => candidate.word)).size, 5);
-
-  const filsEntries = result.results.filter((candidate) => candidate.word === "fils");
-  assert.equal(filsEntries.length, 1);
-  assert.equal(filsEntries[0].phon, "fis");
-  assert.equal(filsEntries[0].frequency, 480.15);
-  assert.equal(result.results.some((candidate) => candidate.word === "ami"), false);
-});
-
-test("tri lettres : longueur du suffixe commun puis fréquence", async () => {
-  const { entries } = await dictionaryPromise;
-  const fixture = pickEntries(entries, [
-    ["amour", "amuR"],
-    ["pour", "puR"],
-    ["jour", "ZuR"],
-    ["bonjour", "b§ZuR"],
-    ["fleur", "fl9R"],
-    ["bonheur", "bon9R"],
-    ["coup", "ku"],
-    ["toujours", "tuZuR"],
-    ["cours", "kuR"],
-  ]);
-
-  const result = searchRhymes(fixture, "amour", { mode: "lettres" });
-  assert.equal(result.status, "ok");
-  assert.deepEqual(
-    result.results.map((candidate) => [
-      candidate.word,
-      candidate.matched,
-      candidate.suffixLength,
-    ]),
-    [
-      ["pour", "our", 3],
-      ["jour", "our", 3],
-      ["bonjour", "our", 3],
-      ["fleur", "ur", 2],
-      ["bonheur", "ur", 2],
-    ],
-  );
+  const deux = searchRhymes(fixture, "blanche", { mode: "rimes", syllables: 2 });
+  assert.equal(deux.status, "ok");
+  assert.equal(deux.total, 1);
+  assert.equal(deux.results[0].word, "franche");
+  assert.equal(deux.results[0].phon, "fR@S°");
+  assert.equal(deux.results[0].rhymeSyllables, 2);
 });
 
 test("tri et pagination déterministes avec 50 résultats par défaut", async () => {
@@ -387,10 +445,14 @@ test("tri et pagination déterministes avec 50 résultats par défaut", async ()
   assert.equal(firstPage.results.length, 50);
   assert.equal(firstPage.totalPages, Math.ceil(firstPage.total / 50));
   assert.equal(secondPage.results.length, 50);
-  assert.equal(new Set(firstPage.results.map((candidate) => candidate.word)).size, 50);
-  assert.equal(
-    firstPage.results.at(-1)!.frequency >= secondPage.results[0].frequency,
-    true,
+  assert.equal(new Set(resultWords(firstPage)).size, 50);
+  assert.equal(new Set(resultWords(secondPage)).size, 50);
+  const firstPageWords = new Set(resultWords(firstPage));
+  assert.ok(secondPage.results.every((candidate) => !firstPageWords.has(candidate.word)));
+  assert.ok(
+    firstPage.results.every(
+      (candidate) => candidate.matched.length > 0 && isSubsequence(candidate.matched, "au"),
+    ),
   );
   assert.deepEqual(
     searchRhymes(entries, "amour", { mode: "assonances" }).results,
@@ -436,11 +498,11 @@ test("pagination : pages stables, bornage et déduplication", async () => {
   assert.equal(page1.page, 1);
   assert.deepEqual(
     page1.results.map((candidate) => candidate.word),
-    ["oui", "petit"],
+    ["amie", "oui"],
   );
   assert.deepEqual(
     page2.results.map((candidate) => candidate.word),
-    ["petite", "amie"],
+    ["petit", "petite"],
   );
   assert.deepEqual(
     page3.results.map((candidate) => candidate.word),
@@ -451,30 +513,234 @@ test("pagination : pages stables, bornage et déduplication", async () => {
   assert.deepEqual(page99.results, page3.results);
 });
 
-test("graphie inconnue : lettres disponible, modes phonétiques indisponibles", async () => {
+test("graphie inconnue : modes phonétiques indisponibles", async () => {
   const { entries } = await dictionaryPromise;
 
-  for (const mode of ["assonances", "alliterations"] as const) {
+  for (const mode of ["rimes", "assonances", "alliterations"] as const) {
     const result = searchRhymes(entries, "xyzabc", { mode });
     assert.equal(result.status, "phonetics_unavailable", mode);
     assert.equal(result.total, 0);
     assert.equal(result.totalPages, 0);
     assert.deepEqual(result.results, []);
   }
-
-  const letters = searchRhymes(entries, "xyzabc", { mode: "lettres" });
-  assert.equal(letters.status, "ok");
-  assert.equal(letters.results[0].word, "avec");
-  assert.equal(letters.results[0].matched, "c");
-  assert.equal(letters.results[0].suffixLength, 1);
 });
 
 test("requête vide : état explicite dans tous les modes", async () => {
   const { entries } = await dictionaryPromise;
-  for (const mode of ["lettres", "assonances", "alliterations"] as const) {
+  for (const mode of ["rimes", "assonances", "alliterations"] as const) {
     const result = searchRhymes(entries, "   ", { mode });
     assert.equal(result.status, "empty_query", mode);
     assert.equal(result.total, 0);
     assert.deepEqual(result.results, []);
   }
+});
+
+test("homographes : toutes les prononciations du mot cible sont utilisées", async () => {
+  const { entries } = await dictionaryPromise;
+  const fixture = pickEntries(entries, [
+    ["est", "e"],
+    ["est", "Est"],
+    ["été", "ete"],
+    ["café", "kafe"],
+    ["être", "EtR"],
+    ["père", "pER"],
+  ]);
+
+  const result = searchRhymes(fixture, "est", { mode: "assonances" });
+  assert.equal(result.status, "ok");
+  assert.deepEqual(
+    result.results.map((candidate) => [candidate.word, candidate.matched]),
+    [
+      ["été", "e"],
+      ["être", "E"],
+      ["père", "E"],
+      ["café", "e"],
+    ],
+  );
+  assert.ok(result.results.every((candidate) => candidate.word !== "est"));
+});
+
+test("déduplication des résultats : une seule ligne par graphie, meilleure variante", async () => {
+  const { entries } = await dictionaryPromise;
+  const fixture = pickEntries(entries, [
+    ["ami", "ami"],
+    ["amie", "ami"],
+    ["oui", "wi"],
+    ["petit", "p°ti"],
+    ["petite", "p°tit"],
+    ["fils", "fis"],
+    ["fils", "fil"],
+  ]);
+
+  const result = searchRhymes(fixture, "ami", { mode: "assonances" });
+  assert.equal(result.status, "ok");
+  assert.equal(result.total, 5);
+  assert.equal(new Set(resultWords(result)).size, 5);
+
+  const filsEntries = result.results.filter((candidate) => candidate.word === "fils");
+  assert.equal(filsEntries.length, 1);
+  assert.equal(filsEntries[0].phon, "fis");
+  assert.equal(filsEntries[0].frequency, 480.15);
+  assert.ok(!result.results.some((candidate) => candidate.word === "ami"));
+});
+
+test("assonance café : nombre de voyelles communes avant la fréquence", async () => {
+  const { entries } = await dictionaryPromise;
+  const result = searchRhymes(entries, "café", {
+    mode: "assonances",
+    pageSize: 100000,
+  });
+  const words = resultSet(result);
+  const rank = (word: string) => result.results.findIndex((candidate) => candidate.word === word);
+  const matchFor = (word: string) =>
+    result.results.find((candidate) => candidate.word === word);
+
+  assert.equal(result.status, "ok");
+  assert.ok(
+    result.results.every(
+      (candidate) => candidate.matched.length > 0 && isSubsequence(candidate.matched, "ae"),
+    ),
+  );
+  assert.ok(words.has("cafés"));
+  assert.ok(words.has("été"));
+  assert.ok(words.has("coiffer"));
+  assert.ok(words.has("coiffé"));
+  assert.ok(words.has("bouffer"));
+  assert.ok(!words.has("être"));
+  assert.ok(!words.has("père"));
+  assert.ok(!words.has("paix"));
+  assert.ok(!result.results.some((candidate) => candidate.word === "café"));
+  assert.equal(matchFor("cafés")?.matched, "ae");
+  assert.equal(matchFor("coiffer")?.matched, "ae");
+  assert.equal(matchFor("coiffé")?.matched, "ae");
+  assert.equal(matchFor("été")?.matched, "e");
+  assert.equal(matchFor("bouffer")?.matched, "e");
+  assert.ok(rank("cafés") >= 0 && rank("cafés") < rank("été"));
+  assert.ok(rank("coiffer") >= 0 && rank("coiffer") < rank("été"));
+  assert.ok(rank("été") >= 0 && rank("été") < rank("bouffer"));
+});
+
+test("scoring assonance : nombre de phonèmes communs puis fréquence, sans plafond ni diversification", () => {
+  const fixture: DictionaryEntry[] = [
+    { word: "chat", phon: "Sa", syllables: 1, frequency: 100 },
+    { word: "trucha", phon: "tRySa", syllables: 2, frequency: 100 },
+    { word: "truchât", phon: "tRySa", syllables: 2, frequency: 100 },
+    { word: "marcha", phon: "maRSa", syllables: 2, frequency: 90 },
+    { word: "branla", phon: "bRa§la", syllables: 2, frequency: 150 },
+  ];
+  const result = searchRhymes(fixture, "chat", {
+    mode: "assonances",
+    pageSize: 100,
+  });
+
+  assert.equal(result.status, "ok");
+  assert.deepEqual(
+    resultWords(result),
+    ["branla", "trucha", "truchât", "marcha"],
+  );
+});
+
+test("dérivés directs : homophonie exacte avant la fréquence, pas de plafond", () => {
+  const fixture: DictionaryEntry[] = [
+    { word: "amour", phon: "amuR", syllables: 2, frequency: 100 },
+    { word: "pour", phon: "puR", syllables: 1, frequency: 500 },
+    { word: "amours", phon: "amuR", syllables: 2, frequency: 1000 },
+  ];
+  const result = searchRhymes(fixture, "amour", {
+    mode: "rimes",
+    pageSize: 100,
+  });
+
+  assert.equal(result.status, "ok");
+  assert.deepEqual(resultWords(result), ["amours", "pour"]);
+});
+
+test("Rimes : amour — top 5 attendu", async () => {
+  const { entries } = await dictionaryPromise;
+  const result = searchRhymes(entries, "amour", { mode: "rimes", pageSize: 5 });
+
+  assert.equal(result.status, "ok");
+  assert.equal(result.total, 61);
+  assert.deepEqual(resultWords(result), [
+    "amours",
+    "humour",
+    "pour",
+    "toujours",
+    "jour",
+  ]);
+  assert.ok(result.results.every((candidate) => candidate.rhymeSyllables === 1));
+});
+
+test("Rimes : chat — top 5 attendu", async () => {
+  const { entries } = await dictionaryPromise;
+  const result = searchRhymes(entries, "chat", { mode: "rimes", pageSize: 5 });
+
+  assert.equal(result.status, "ok");
+  assert.equal(result.total, 3613);
+  assert.deepEqual(resultWords(result), [
+    "chats",
+    "chercha",
+    "cherchas",
+    "cherchât",
+    "marcha",
+  ]);
+});
+
+test("Rimes : amour avec syllabes=1 inclut toujours et bonjour", async () => {
+  const { entries } = await dictionaryPromise;
+  const result = searchRhymes(entries, "amour", {
+    mode: "rimes",
+    syllables: 1,
+    pageSize: 1000,
+  });
+
+  assert.equal(result.status, "ok");
+  assert.equal(result.syllableFilter, 1);
+  const words = new Set(resultWords(result));
+  assert.ok(words.has("toujours"));
+  assert.ok(words.has("bonjour"));
+  assert.ok(result.results.every((candidate) => candidate.rhymeSyllables === 1));
+});
+
+test("Rimes : blanche — clé @S°, 2 syllabes de rime, je absente", async () => {
+  const { entries } = await dictionaryPromise;
+  const result = searchRhymes(entries, "blanche", { mode: "rimes", pageSize: 1000 });
+
+  assert.equal(result.status, "ok");
+  assert.equal(getRhymeKey("bl@S°"), "@S°");
+  assert.equal(getRhymeSyllables("bl@S°"), 2);
+  const words = new Set(resultWords(result));
+  assert.ok(!words.has("je"));
+});
+
+test("Rimes : table — clé abl, 1 syllabe de rime, limite du e muet", () => {
+  assert.equal(getRhymeKey("tabl"), "abl");
+  assert.equal(getRhymeSyllables("tabl"), 1);
+  assert.equal(getRhymeKey("pRobabl°"), "abl°");
+});
+
+test("Rimes : soleil avec syllabes=1 — pareil, appareil, vieil présents", async () => {
+  const { entries } = await dictionaryPromise;
+  const result = searchRhymes(entries, "soleil", {
+    mode: "rimes",
+    syllables: 1,
+    pageSize: 1000,
+  });
+
+  assert.equal(result.status, "ok");
+  assert.equal(result.syllableFilter, 1);
+  const words = new Set(resultWords(result));
+  assert.ok(words.has("pareil"));
+  assert.ok(words.has("appareil"));
+  assert.ok(words.has("vieil"));
+  assert.ok(result.results.every((candidate) => candidate.rhymeSyllables === 1));
+
+  const top5 = searchRhymes(entries, "soleil", { mode: "rimes", pageSize: 5 });
+  assert.deepEqual(resultWords(top5), [
+    "soleils",
+    "balaye",
+    "balayent",
+    "essaye",
+    "essayes",
+  ]);
 });

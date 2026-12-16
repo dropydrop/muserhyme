@@ -27,7 +27,6 @@ export interface RhymeSearchOptions {
 export interface RhymeSearchResult {
   status: RhymeSearchStatus;
   mode: RhymeMode;
-  query: string;
   normalizedQuery: string;
   syllableFilter: number | null;
   total: number;
@@ -40,13 +39,13 @@ export interface RhymeSearchResult {
 interface PhonAnalysis {
   phon: string;
   phonemes: string[];
+  vowelPhonemes: string[];
+  consonantPhonemes: string[];
   tonicIndex: number | null;
   tonicVowel: string | null;
   rhymeBlock: string[];
   rhymeKey: string | null;
-  assonanceKey: string | null;
   rhymeSyllables: number | null;
-  initialConsonant: string | null;
 }
 
 interface CandidateMatch {
@@ -89,7 +88,6 @@ function analyzePhone(phon: string): PhonAnalysis {
   const finalSchwa = phonemes.length > 0 && phonemes[phonemes.length - 1] === "°";
   let rhymeBlock: string[] = [];
   let rhymeKey: string | null = null;
-  let assonanceKey: string | null = null;
   let rhymeSyllables: number | null = null;
   let tonicVowel: string | null = null;
 
@@ -97,7 +95,6 @@ function analyzePhone(phon: string): PhonAnalysis {
     tonicVowel = phonemes[tonicIndex];
     rhymeBlock = phonemes.slice(tonicIndex);
     rhymeKey = rhymeBlock.join("");
-    assonanceKey = tonicVowel;
     rhymeSyllables = rhymeBlock.filter(isVowel).length;
   } else if (finalSchwa) {
     rhymeBlock = ["°"];
@@ -105,20 +102,16 @@ function analyzePhone(phon: string): PhonAnalysis {
     rhymeSyllables = 1;
   }
 
-  const first = phonemes[0];
-  const initialConsonant =
-    first !== undefined && isConsonant(first) ? first : null;
-
   return {
     phon,
     phonemes,
+    vowelPhonemes: phonemes.filter(isVowel),
+    consonantPhonemes: phonemes.filter(isConsonant),
     tonicIndex,
     tonicVowel,
     rhymeBlock,
     rhymeKey,
-    assonanceKey,
     rhymeSyllables,
-    initialConsonant,
   };
 }
 
@@ -130,16 +123,16 @@ export function getRhymeKey(phon: string): string | null {
   return analyzePhone(phon).rhymeKey;
 }
 
-export function getAssonanceKey(phon: string): string | null {
-  return analyzePhone(phon).assonanceKey;
+export function getVowelPhonemes(phon: string): string[] {
+  return analyzePhone(phon).vowelPhonemes;
+}
+
+export function getConsonantPhonemes(phon: string): string[] {
+  return analyzePhone(phon).consonantPhonemes;
 }
 
 export function getRhymeSyllables(phon: string): number | null {
   return analyzePhone(phon).rhymeSyllables;
-}
-
-export function getInitialConsonant(phon: string): string | null {
-  return analyzePhone(phon).initialConsonant;
 }
 
 function commonPrefixLength(a: readonly string[], b: readonly string[]): number {
@@ -170,21 +163,47 @@ function getSupportLength(
   return length;
 }
 
-function getConsonantAttackPrefixLength(
-  target: PhonAnalysis,
-  candidate: PhonAnalysis,
-): number {
-  let length = 0;
-  while (
-    length < target.phonemes.length &&
-    length < candidate.phonemes.length &&
-    isConsonant(target.phonemes[length]) &&
-    isConsonant(candidate.phonemes[length]) &&
-    target.phonemes[length] === candidate.phonemes[length]
-  ) {
-    length += 1;
+function commonSubsequence(
+  target: readonly string[],
+  candidate: readonly string[],
+): string[] {
+  const rows = target.length + 1;
+  const columns = candidate.length + 1;
+  const lengths: number[][] = Array.from({ length: rows }, () =>
+    new Array<number>(columns).fill(0),
+  );
+
+  for (let targetIndex = 1; targetIndex < rows; targetIndex += 1) {
+    for (let candidateIndex = 1; candidateIndex < columns; candidateIndex += 1) {
+      lengths[targetIndex][candidateIndex] =
+        target[targetIndex - 1] === candidate[candidateIndex - 1]
+          ? lengths[targetIndex - 1][candidateIndex - 1] + 1
+          : Math.max(
+              lengths[targetIndex - 1][candidateIndex],
+              lengths[targetIndex][candidateIndex - 1],
+            );
+    }
   }
-  return length;
+
+  const sequence: string[] = [];
+  let targetIndex = target.length;
+  let candidateIndex = candidate.length;
+  while (targetIndex > 0 && candidateIndex > 0) {
+    if (target[targetIndex - 1] === candidate[candidateIndex - 1]) {
+      sequence.push(target[targetIndex - 1]);
+      targetIndex -= 1;
+      candidateIndex -= 1;
+    } else if (
+      lengths[targetIndex - 1][candidateIndex] >=
+      lengths[targetIndex][candidateIndex - 1]
+    ) {
+      targetIndex -= 1;
+    } else {
+      candidateIndex -= 1;
+    }
+  }
+
+  return sequence.reverse();
 }
 
 function evaluatePair(
@@ -209,31 +228,25 @@ function evaluatePair(
   }
 
   if (mode === "assonances") {
-    if (
-      target.assonanceKey === null ||
-      candidate.assonanceKey === null ||
-      target.assonanceKey !== candidate.assonanceKey
-    ) {
-      return null;
-    }
+    const sequence = commonSubsequence(
+      target.vowelPhonemes,
+      candidate.vowelPhonemes,
+    );
+    if (sequence.length === 0) return null;
     return {
-      matched: candidate.assonanceKey,
-      richness:
-        commonPrefixLength(target.rhymeBlock, candidate.rhymeBlock) +
-        getSupportLength(target, candidate),
+      matched: sequence.join(""),
+      richness: sequence.length,
     };
   }
 
-  if (
-    target.initialConsonant === null ||
-    candidate.initialConsonant === null ||
-    target.initialConsonant !== candidate.initialConsonant
-  ) {
-    return null;
-  }
+  const sequence = commonSubsequence(
+    target.consonantPhonemes,
+    candidate.consonantPhonemes,
+  );
+  if (sequence.length === 0) return null;
   return {
-    matched: candidate.initialConsonant,
-    richness: getConsonantAttackPrefixLength(target, candidate),
+    matched: sequence.join(""),
+    richness: sequence.length,
   };
 }
 
@@ -253,7 +266,6 @@ function compareCandidates(a: CandidateMatch, b: CandidateMatch): number {
 function buildEmptyResult(
   options: RhymeSearchOptions,
   status: Exclude<RhymeSearchStatus, "ok">,
-  query: string,
   normalizedQuery: string,
   syllableFilter: number | null,
   pageSize: number,
@@ -261,7 +273,6 @@ function buildEmptyResult(
   return {
     status,
     mode: options.mode,
-    query,
     normalizedQuery,
     syllableFilter,
     total: 0,
@@ -272,13 +283,10 @@ function buildEmptyResult(
   };
 }
 
-function getTargetKey(
-  mode: RhymeMode,
-  target: PhonAnalysis,
-): string | null {
-  if (mode === "rimes") return target.rhymeKey;
-  if (mode === "assonances") return target.assonanceKey;
-  return target.initialConsonant;
+function isTargetUsable(mode: RhymeMode, target: PhonAnalysis): boolean {
+  if (mode === "rimes") return target.rhymeKey !== null;
+  if (mode === "assonances") return target.vowelPhonemes.length > 0;
+  return target.consonantPhonemes.length > 0;
 }
 
 export function searchRhymes(
@@ -311,7 +319,6 @@ export function searchRhymes(
     return buildEmptyResult(
       options,
       "empty_query",
-      query,
       normalizedQuery,
       syllableFilter,
       pageSize,
@@ -329,21 +336,19 @@ export function searchRhymes(
     return buildEmptyResult(
       options,
       "phonetics_unavailable",
-      query,
       normalizedQuery,
       syllableFilter,
       pageSize,
     );
   }
 
-  const usableTargets = targetAnalyses.filter(
-    (target) => getTargetKey(options.mode, target) !== null,
+  const usableTargets = targetAnalyses.filter((target) =>
+    isTargetUsable(options.mode, target),
   );
   if (usableTargets.length === 0) {
     return buildEmptyResult(
       options,
       "no_key",
-      query,
       normalizedQuery,
       syllableFilter,
       pageSize,
@@ -368,11 +373,15 @@ export function searchRhymes(
     for (const target of usableTargets) {
       const match = evaluatePair(options.mode, target, analysis);
       if (!match) continue;
-      const exact = entry.phon === target.phon ? 1 : 0;
+      const exact =
+        options.mode === "rimes" && entry.phon === target.phon ? 1 : 0;
       if (
         bestMatch === null ||
         exact > bestExact ||
-        (exact === bestExact && match.richness > bestMatch.richness)
+        (exact === bestExact &&
+          (match.richness > bestMatch.richness ||
+            (match.richness === bestMatch.richness &&
+              compareStrings(match.matched, bestMatch.matched) < 0)))
       ) {
         bestMatch = match;
         bestExact = exact;
@@ -418,7 +427,6 @@ export function searchRhymes(
   return {
     status: "ok",
     mode: options.mode,
-    query,
     normalizedQuery,
     syllableFilter,
     total,

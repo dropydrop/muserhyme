@@ -1,4 +1,4 @@
-import type { RhymeMode } from "./rhyme-engine";
+import type { RhymeMatch, RhymeMode } from "./rhyme-engine";
 
 export const RHYME_MODES: readonly RhymeMode[] = [
   "rimes",
@@ -13,9 +13,9 @@ export const RHYME_MODE_LABELS: Record<RhymeMode, string> = {
 };
 
 export const RHYME_MODE_HINTS: Record<RhymeMode, string> = {
-  rimes: "Voyelle tonique + coda",
-  assonances: "Écho vocalique, plus large",
-  alliterations: "Consonne initiale",
+  rimes: "Sons finaux identiques, de la dernière voyelle accentuée à la fin du mot",
+  assonances: "Au moins une voyelle du mot cible, dans le même ordre",
+  alliterations: "Au moins une consonne du mot cible, dans le même ordre",
 };
 
 export const SYLLABLE_VALUES = [1, 2, 3, 4, 5] as const;
@@ -35,6 +35,52 @@ export function formatFrequency(value: number): string {
 
 export function formatSyllables(count: number): string {
   return `${count} syllabe${count > 1 ? "s" : ""}`;
+}
+
+export interface RhymeMatchGroup {
+  match: RhymeMatch;
+  matches: RhymeMatch[];
+  count: number;
+  otherWords: string[];
+}
+
+function compareGroupRepresentatives(a: RhymeMatch, b: RhymeMatch): number {
+  if (a.word.length !== b.word.length) return a.word.length - b.word.length;
+  if (a.frequency !== b.frequency) return b.frequency - a.frequency;
+  if (a.word !== b.word) return a.word < b.word ? -1 : 1;
+  if (a.phon !== b.phon) return a.phon < b.phon ? -1 : 1;
+  return a.syllables - b.syllables;
+}
+
+export function groupRhymeMatches(
+  matches: readonly RhymeMatch[],
+): RhymeMatchGroup[] {
+  const groups = new Map<string, RhymeMatch[]>();
+  for (const match of matches) {
+    const existing = groups.get(match.phon);
+    if (existing) {
+      existing.push(match);
+    } else {
+      groups.set(match.phon, [match]);
+    }
+  }
+
+  return Array.from(groups.values(), (variants) => {
+    let representative = variants[0];
+    for (const candidate of variants.slice(1)) {
+      if (compareGroupRepresentatives(candidate, representative) < 0) {
+        representative = candidate;
+      }
+    }
+    return {
+      match: representative,
+      matches: variants,
+      count: variants.length,
+      otherWords: variants
+        .filter((variant) => variant !== representative)
+        .map((variant) => variant.word),
+    };
+  });
 }
 
 export function buildSearchUrl({

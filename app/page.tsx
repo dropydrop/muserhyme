@@ -3,7 +3,7 @@ import { ResultsPanel } from "../components/results-panel";
 import { StatsGrid } from "../components/stats-grid";
 import { loadDictionary } from "../lib/dictionary";
 import { getDictionaryStats } from "../lib/dictionary-stats";
-import { RHYME_MODES, SYLLABLE_VALUES } from "../lib/presentation";
+import { RHYME_MODES } from "../lib/presentation";
 import { searchRhymes, type RhymeMode } from "../lib/rhyme-engine";
 
 type RawSearchParams = Record<string, string | string[] | undefined>;
@@ -19,8 +19,7 @@ function parseMode(value: string | null): RhymeMode {
 
 function parseSyllables(value: string | null): number | null {
   if (value === null || !/^[1-5]$/.test(value)) return null;
-  const parsed = Number(value);
-  return SYLLABLE_VALUES.some((allowed) => allowed === parsed) ? parsed : null;
+  return Number(value);
 }
 
 function parsePage(value: string | null): number {

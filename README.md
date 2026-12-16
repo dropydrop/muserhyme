@@ -63,10 +63,10 @@ npm start
 L’interface est une page unique rendue côté serveur : formulaire de recherche (client), résultats et statistiques (serveur).
 
 - **Recherche** : un mot, un type de rime (`Rimes`, `Assonances`, `Allitérations`) et, uniquement pour `Rimes`, un filtre facultatif de 1 à 5 syllabes. Changer de mode ou de filtre relance la recherche si un mot est déjà saisi.
-- **Résultats** : 50 résultats par page, triés par proximité phonétique puis fréquence. Chaque ligne affiche le mot, la correspondance, la transcription Lexique 3, le nombre de syllabes totales et la fréquence. Une pagination conserve la requête, le mode et le filtre.
+- **Résultats** : 50 résultats par page, triés par proximité phonétique puis fréquence. Chaque ligne affiche le mot, la correspondance, la transcription Lexique 3, le nombre de syllabes totales et la fréquence. Une pagination conserve la requête, le mode et le filtre. À l’affichage, les graphies d’une même page qui partagent exactement le même `phon` sont regroupées sous un représentant (mot le plus court, puis le plus fréquent en cas d’égalité), avec un compteur `×N` et la liste des autres graphies ; le total et la pagination restent ceux du moteur.
 - **Statistiques** : nombre de graphies distinctes, de clés de rime distinctes (bloc depuis la dernière voyelle non-schwa jusqu’à la fin), de voyelles distinctes et de consonnes distinctes (les semi-voyelles ne sont comptées ni dans les voyelles ni dans les consonnes).
 - **Source** : la page indique `Lexique 3` ou `démo`. En mode démo, un bandeau signale que les résultats sont limités.
-- **États** : premier chargement, `phonetics_unavailable` (mot absent du dictionnaire pour un mode phonétique, aucune transcription n’est inventée), `no_key` (pas de clé exploitable : aucune voyelle non-schwa en `Rimes`/`Assonances`, initiale non consonantique en `Allitérations`), aucun résultat et erreur de chargement.
+- **États** : premier chargement, `phonetics_unavailable` (mot absent du dictionnaire pour un mode phonétique, aucune transcription n’est inventée), `no_key` (pas d’écho exploitable : aucune voyelle non-schwa en `Rimes`, aucune voyelle en `Assonances`, aucune consonne en `Allitérations`), aucun résultat et erreur de chargement.
 
 ### Thème sombre par défaut
 
@@ -127,16 +127,17 @@ Le moteur est dans `lib/rhyme-engine.ts`. Il est indépendant de React et ne fai
 
 ### Conventions
 
-- **Convention B (approximation documentée)** : le noyau tonique est la dernière voyelle non-schwa de `phon`. L’accent réel n’est pas détecté ; les verbes en `-er` et quelques mots savants sont des limites connues, non traitées par une règle d’accent inventée.
-- **Schwa `°`** : le `°` final est traité comme une voyelle de rime féminine et compte dans le bloc rimant. Les mots dont la seule voyelle est `°` ont pour clé `°` en `Rimes` et aucune clé tonique en `Assonances`.
+- **Convention B (approximation documentée, `Rimes`)** : le noyau tonique est la dernière voyelle non-schwa de `phon`. L’accent réel n’est pas détecté ; les verbes en `-er` et quelques mots savants sont des limites connues, non traitées par une règle d’accent inventée.
+- **Schwa `°`** : en `Rimes`, le `°` final est traité comme une voyelle de rime féminine et compte dans le bloc rimant ; un mot dont la seule voyelle est `°` a pour clé `°`. En `Assonances`, toutes les voyelles du `phon` participent à la séquence, `°` compris.
 - **Nasales** : `@`, `5`, `§`, `1` sont des voyelles atomiques dans la notation du projet ; aucune décomposition en voyelle + nasale n’est effectuée.
-- **Semi-voyelles** : `j`, `8`, `w` ne sont ni voyelles ni consonnes. Elles ne comptent pas comme syllabe de rime et ne sont pas des clés d’allitération.
+- **Semi-voyelles** : `j`, `8`, `w` ne sont ni voyelles ni consonnes. Elles ne comptent pas comme syllabe de rime et ne participent ni aux séquences de voyelles ni à celles de consonnes.
 
 ### Modes
 
-- **`Rimes`** : clé = bloc rimant, de la dernière voyelle non-schwa jusqu’à la fin du mot, coda comprise. Exemples : `amour` → `uR`, `soleil` → `Ej`, `blanche` → `@S°`, `table` → `abl`.
-- **`Assonances`** : clé = voyelle tonique seule, sans coda. Plus large que `Rimes` ; le schwa final non tonique est ignoré pour le choix de la clé.
-- **`Allitérations`** : clé = consonne initiale. Une initiale vocalique, semi-vocalique ou vide donne `no_key`.
+- **`Rimes`** : « Sons finaux identiques, de la dernière voyelle accentuée à la fin du mot ». Clé = bloc rimant, de la dernière voyelle non-schwa jusqu’à la fin du mot, coda comprise. Exemples : `amour` → `uR`, `soleil` → `Ej`, `blanche` → `@S°`, `table` → `abl`.
+- **`Assonances`** : « Au moins une voyelle du mot cible, dans le même ordre ». Écho vocalique riche : un candidat est retenu s’il partage au moins `N = 1` voyelle avec la séquence complète des voyelles du mot cible, dans le même ordre (sous-séquence, pas nécessairement contiguë). Exemple : `amour` (`a`, `u`) et `jour` (`u`) partagent `u` ; `amours` partage `a`, `u`. `matched` contient une plus longue sous-séquence commune.
+- **`Allitérations`** : « Au moins une consonne du mot cible, dans le même ordre ». Écho consonantique riche : un candidat est retenu s’il partage au moins `N = 1` consonne avec la séquence complète des consonnes du mot cible, dans le même ordre (sous-séquence). Toutes les consonnes du mot comptent, pas seulement l’initiale : `bonjour` (`b`, `Z`, `R`) et `jour` (`Z`, `R`) partagent `ZR`. Une initiale vocalique n’est pas disqualifiante si le mot contient une consonne ; `no_key` seulement si la séquence de consonnes est vide.
+- **Seuil `N`** : fixé à `1` dans ce MVP, non réglable par l’utilisateur.
 
 ### Filtre de syllabes
 
@@ -146,13 +147,15 @@ Actif uniquement en `Rimes`. Il compare `rhymeSyllables`, c’est-à-dire le nom
 
 - Une graphie peut avoir plusieurs prononciations : toutes les variantes du mot cible sont utilisées ; un candidat est retenu si au moins une variante correspond. Une seule ligne par graphie est retournée, la variante la mieux classée étant conservée.
 - Ordre de tri :
-  1. identité phonétique exacte avec une variante cible (homophones) ;
-  2. richesse : longueur du préfixe commun des blocs rimants plus consonne(s) d’appui immédiatement avant la voyelle tonique ;
-  3. fréquence décroissante ;
-  4. ordre déterministe (`word`, `phon`, `syllabes`).
+  - en `Rimes` : identité phonétique exacte avec une variante cible (homophones), puis richesse (longueur du préfixe commun des blocs rimants plus consonne(s) d’appui immédiatement avant la voyelle tonique), puis fréquence décroissante ;
+  - en `Assonances` : nombre maximal de voyelles communes dans le même ordre (longueur de la plus longue sous-séquence commune), puis fréquence décroissante ;
+  - en `Allitérations` : nombre maximal de consonnes communes dans le même ordre (longueur de la plus longue sous-séquence commune), puis fréquence décroissante ;
+  - dans tous les modes, ordre déterministe final (`word`, `phon`, `syllabes`).
+- En `Assonances` et `Allitérations`, il n’y a pas de critère distinct d’identité exacte : un homophone complet obtient naturellement le nombre maximal de phonèmes communs.
 - Sont supprimés : plafond des dérivés directs, statut dérivé, diversification par famille de fréquence, `adjustedRichness` et `effectiveFrequency`. La fréquence ne passe jamais devant la proximité phonétique.
 - Le mode `Lettres` est supprimé : le dictionnaire de rimes est phonétique.
 - Pagination : 50 résultats par page par défaut ; une page hors limites est ramenée à la dernière page disponible.
+- Regroupement d’affichage : sur une même page, les graphies partageant exactement le même `phon` sont affichées sous un représentant (mot le plus court, puis le plus fréquent) avec `×N` et la liste des autres graphies. Le total et la pagination restent ceux du moteur.
 
 ### États renvoyés
 
@@ -161,13 +164,14 @@ Actif uniquement en `Rimes`. Il compare `rhymeSyllables`, c’est-à-dire le nom
 - `ok` : recherche effectuée (la liste peut être vide) ;
 - `empty_query` : requête vide après normalisation ;
 - `phonetics_unavailable` : mot absent du dictionnaire en mode `rimes`, `assonances` ou `alliterations` ;
-- `no_key` : mot présent, mais sans clé exploitable pour le mode demandé (aucune voyelle non-schwa en `Rimes`/`Assonances`, initiale non consonantique en `Allitérations`).
+- `no_key` : mot présent, mais sans écho exploitable pour le mode demandé (aucune voyelle non-schwa en `Rimes`, aucune voyelle en `Assonances`, aucune consonne en `Allitérations`).
 
 ### Limites
 
 - `table` (`tabl`) et `probable` (`pRobabl°`) ne riment pas ensemble dans les données actuelles, car Lexique 3 marque le `°` de façon incohérente pour le e muet.
+- Avec `N = 1`, `Assonances` et `Allitérations` sont très larges (plusieurs milliers de résultats) et les formes fléchies de même fréquence peuvent occuper les premiers rangs ; le regroupement d’affichage en atténue l’impression.
 - Les variantes régionales et l’alternance classique masculin/féminin complète ne sont pas couvertes dans ce MVP.
-- Aucune enrichissement du schéma JSON n’est nécessaire : les clés et le compte de syllabes de rime sont dérivés de `phon` au runtime.
+- Aucun enrichissement du schéma JSON n’est nécessaire : les clés, séquences et le compte de syllabes de rime sont dérivés de `phon` au runtime.
 
 ## Structure
 
