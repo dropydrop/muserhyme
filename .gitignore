@@ -23,3 +23,6 @@ next-env.d.ts
 /data/lexique.tsv
 tests/rhyme-engine.test.ts
 tests/rhyme-engine.test.ts
+*.lnk
+tests/rhyme-engine.test.ts
+/tests

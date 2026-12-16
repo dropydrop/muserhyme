@@ -51,22 +51,22 @@ npm start
 
 ### Vérifications après déploiement
 
-- Recherche simple, par exemple `bonjour` en mode Lettres.
-- Les trois modes : Lettres, Assonances et Allitérations.
-- Filtre de syllabes (1 à 5) et retrait du filtre.
-- Pagination : page suivante/précédente, en conservant la requête et le mode.
-- Mot absent en mode phonétique : message `phonetics_unavailable` et passerelle vers Lettres.
+- Recherche simple, par exemple `amour` en mode `Rimes`.
+- Les trois modes : `Rimes`, `Assonances` et `Allitérations`.
+- Filtre de syllabes (1 à 5) uniquement en mode `Rimes` ; le filtre est non applicable en `Assonances` et `Allitérations`.
+- Pagination : page suivante/précédente, en conservant la requête, le mode et le filtre.
+- Mot absent en mode phonétique : message `phonetics_unavailable` pour `Rimes`, `Assonances` et `Allitérations`.
 - Source affichée : `Lexique 3` en fonctionnement normal (et non `démo`).
 
 ## Interface
 
-L'interface est une page unique rendue côté serveur : formulaire de recherche (client), résultats et statistiques (serveur).
+L’interface est une page unique rendue côté serveur : formulaire de recherche (client), résultats et statistiques (serveur).
 
-- **Recherche** : un mot, un type de rime (`Lettres`, `Assonances`, `Allitérations`) et un filtre facultatif de 1 à 5 syllabes. Changer de mode ou de filtre relance la recherche si un mot est déjà saisi.
-- **Résultats** : 50 résultats par page, triés par le moteur. Chaque ligne affiche le mot, la correspondance, la transcription Lexique 3, le nombre de syllabes et la fréquence. Une pagination conserve la requête, le mode et le filtre.
-- **Statistiques** : nombre de graphies distinctes, de terminaisons phonétiques distinctes (suite de phonèmes depuis la dernière voyelle incluse), de voyelles distinctes et de consonnes distinctes (les semi-voyelles ne sont comptées ni dans les voyelles ni dans les consonnes).
+- **Recherche** : un mot, un type de rime (`Rimes`, `Assonances`, `Allitérations`) et, uniquement pour `Rimes`, un filtre facultatif de 1 à 5 syllabes. Changer de mode ou de filtre relance la recherche si un mot est déjà saisi.
+- **Résultats** : 50 résultats par page, triés par proximité phonétique puis fréquence. Chaque ligne affiche le mot, la correspondance, la transcription Lexique 3, le nombre de syllabes totales et la fréquence. Une pagination conserve la requête, le mode et le filtre.
+- **Statistiques** : nombre de graphies distinctes, de clés de rime distinctes (bloc depuis la dernière voyelle non-schwa jusqu’à la fin), de voyelles distinctes et de consonnes distinctes (les semi-voyelles ne sont comptées ni dans les voyelles ni dans les consonnes).
 - **Source** : la page indique `Lexique 3` ou `démo`. En mode démo, un bandeau signale que les résultats sont limités.
-- **États** : premier chargement, `phonetics_unavailable` (mot absent du dictionnaire pour un mode phonétique, avec passerelle vers `Lettres`), `no_key` (mot sans clé exploitable pour le mode demandé), aucun résultat et erreur de chargement. Aucune prononciation n'est inventée.
+- **États** : premier chargement, `phonetics_unavailable` (mot absent du dictionnaire pour un mode phonétique, aucune transcription n’est inventée), `no_key` (pas de clé exploitable : aucune voyelle non-schwa en `Rimes`/`Assonances`, initiale non consonantique en `Allitérations`), aucun résultat et erreur de chargement.
 
 ### Thème sombre par défaut
 
@@ -77,11 +77,11 @@ Le thème sombre est appliqué par défaut avec la classe `dark` sur `<html>` (s
 La recherche est partageable et actualisable via l'URL :
 
 - `mot` : mot recherché ;
-- `mode` : `lettres` (valeur par défaut), `assonances` ou `alliterations` ;
-- `syllabes` : entier de 1 à 5 ;
+- `mode` : `rimes` (valeur par défaut), `assonances` ou `alliterations` ;
+- `syllabes` : entier de 1 à 5, uniquement pris en compte avec `mode=rimes` ;
 - `page` : numéro de page à partir de 1 (une page hors limites est ramenée à la dernière page disponible par le moteur).
 
-Exemple : `/?mot=amour&mode=assonances&syllabes=2&page=1`.
+Exemple : `/?mot=amour&mode=rimes&syllabes=1&page=1`.
 
 ## Données
 
@@ -125,22 +125,33 @@ Le JSON est lu côté serveur avec `fs` ; il ne doit jamais être importé dans 
 
 Le moteur est dans `lib/rhyme-engine.ts`. Il est indépendant de React et ne fait aucune phonémisation ni conversion IPA : il travaille uniquement sur les entrées du dictionnaire et les codes Lexique 3.
 
+### Conventions
+
+- **Convention B (approximation documentée)** : le noyau tonique est la dernière voyelle non-schwa de `phon`. L’accent réel n’est pas détecté ; les verbes en `-er` et quelques mots savants sont des limites connues, non traitées par une règle d’accent inventée.
+- **Schwa `°`** : le `°` final est traité comme une voyelle de rime féminine et compte dans le bloc rimant. Les mots dont la seule voyelle est `°` ont pour clé `°` en `Rimes` et aucune clé tonique en `Assonances`.
+- **Nasales** : `@`, `5`, `§`, `1` sont des voyelles atomiques dans la notation du projet ; aucune décomposition en voyelle + nasale n’est effectuée.
+- **Semi-voyelles** : `j`, `8`, `w` ne sont ni voyelles ni consonnes. Elles ne comptent pas comme syllabe de rime et ne sont pas des clés d’allitération.
+
 ### Modes
 
-- **`lettres`** : compare les suffixes orthographiques après normalisation NFC + minuscules, accents conservés. Tout suffixe commun non vide compte (longueur minimale 1 caractère). Le mot cible est exclu. Une graphie absente du dictionnaire peut être recherchée dans ce mode à partir de son orthographe.
-- **`assonances`** : compare la **dernière voyelle phonémique** du mot, au sens de la classe « voyelles » de Lexique 3. Les consonnes et semi-voyelles ne font pas partie de la clé ; le `°` final est traité comme une voyelle documentée. La comparaison est exacte (`e` et `E` restent distincts, `O` et `o` aussi). Tous les candidats partageant cette voyelle sont retournés ; le tri donne ensuite priorité à ceux dont la fin phonétique depuis cette voyelle est identique à celle du mot cible.
-- **`alliterations`** : compare le **premier phonème** du mot, quelle que soit sa classe (consonne, voyelle ou semi-voyelle). Les initiales vocaliques et semi-vocaliques sont donc des clés d’allitération valides.
+- **`Rimes`** : clé = bloc rimant, de la dernière voyelle non-schwa jusqu’à la fin du mot, coda comprise. Exemples : `amour` → `uR`, `soleil` → `Ej`, `blanche` → `@S°`, `table` → `abl`.
+- **`Assonances`** : clé = voyelle tonique seule, sans coda. Plus large que `Rimes` ; le schwa final non tonique est ignoré pour le choix de la clé.
+- **`Allitérations`** : clé = consonne initiale. Une initiale vocalique, semi-vocalique ou vide donne `no_key`.
+
+### Filtre de syllabes
+
+Actif uniquement en `Rimes`. Il compare `rhymeSyllables`, c’est-à-dire le nombre de voyelles du bloc rimant seulement (y compris `°` final), jamais le nombre total `syllables` du mot. Exemple : `toujours` (`tuZuR`, 2 syllabes totales, 1 syllabe de rime) passe le filtre `syllabes=1` pour `amour`. Le filtre est désactivé en `Assonances` et `Allitérations`.
 
 ### Variantes, tri et pagination
 
-- Une graphie peut avoir plusieurs prononciations : le mot cible est représenté par l’ensemble des clés de ses variantes ; un candidat est retenu si au moins une de ses variantes correspond.
-- Les résultats sont dédupliqués par graphie. La variante conservée est la mieux classée avant diversification : niveau de correspondance, richesse phonétique, fréquence décroissante, puis ordre déterministe (mot, `phon`, syllabes).
-- **Niveau de correspondance** : longueur du suffixe orthographique commun en `lettres` ; en `assonances`, queue phonétique exacte depuis la dernière voyelle prioritaire sur une simple voyelle commune ; en `alliterations`, toutes les correspondances sont au même niveau.
-- **Richesse phonétique** : longueur du suffixe phonétique commun avec le mot cible en `lettres` et `assonances`, longueur du préfixe phonétique commun en `alliterations`.
-- **Diversification des familles** : dans Lexique 3, la fréquence utilisée (`freqlemfilms2`) est une fréquence de lemme répétée sur ses formes fléchies. À défaut de lemme dans le dictionnaire, le moteur utilise la fréquence exacte comme signature de famille heuristique. Pour chaque groupe « niveau + statut de dérivé + fréquence », l’occurrence `n` (à partir de 0) retire `n` à la richesse (`adjustedRichness = max(0, richesse - n)`) et amortit la fréquence (`effectiveFrequency = fréquence / (n + 1)`). Cela évite qu’une même série de formes conjuguées ou de pluriels occupe les premières pages. Limite : des lemmes distincts ayant la même fréquence arrondie peuvent être regroupés, et cette signature ne reconnaît pas toutes les familles morphologiques.
-- **Dérivés directs du mot cible** : un candidat commençant par le mot recherché (au moins 3 caractères, par exemple un pluriel, un féminin ou une forme conjuguée) voit sa richesse phonétique plafonnée à 2 phonèmes. À richesse ajustée égale, il est classé après les candidats non dérivés ; il reste ainsi visible sans dominer les résultats.
-- **Tri final** : niveau de correspondance décroissant, richesse ajustée décroissante, non-dérivés avant dérivés directs, fréquence effective décroissante, puis départage déterministe par mot, `phon` et syllabes.
-- Le filtre de syllabes compare strictement `nbsyll` (aucun recalcul).
+- Une graphie peut avoir plusieurs prononciations : toutes les variantes du mot cible sont utilisées ; un candidat est retenu si au moins une variante correspond. Une seule ligne par graphie est retournée, la variante la mieux classée étant conservée.
+- Ordre de tri :
+  1. identité phonétique exacte avec une variante cible (homophones) ;
+  2. richesse : longueur du préfixe commun des blocs rimants plus consonne(s) d’appui immédiatement avant la voyelle tonique ;
+  3. fréquence décroissante ;
+  4. ordre déterministe (`word`, `phon`, `syllabes`).
+- Sont supprimés : plafond des dérivés directs, statut dérivé, diversification par famille de fréquence, `adjustedRichness` et `effectiveFrequency`. La fréquence ne passe jamais devant la proximité phonétique.
+- Le mode `Lettres` est supprimé : le dictionnaire de rimes est phonétique.
 - Pagination : 50 résultats par page par défaut ; une page hors limites est ramenée à la dernière page disponible.
 
 ### États renvoyés
@@ -149,8 +160,14 @@ Le moteur est dans `lib/rhyme-engine.ts`. Il est indépendant de React et ne fai
 
 - `ok` : recherche effectuée (la liste peut être vide) ;
 - `empty_query` : requête vide après normalisation ;
-- `phonetics_unavailable` : mot absent du dictionnaire en mode `assonances` ou `alliterations` ;
-- `no_key` : mot présent, mais sans clé phonétique exploitable pour le mode demandé (par exemple aucune voyelle phonétique en `assonances`, ou aucun phonème initial en `alliterations`).
+- `phonetics_unavailable` : mot absent du dictionnaire en mode `rimes`, `assonances` ou `alliterations` ;
+- `no_key` : mot présent, mais sans clé exploitable pour le mode demandé (aucune voyelle non-schwa en `Rimes`/`Assonances`, initiale non consonantique en `Allitérations`).
+
+### Limites
+
+- `table` (`tabl`) et `probable` (`pRobabl°`) ne riment pas ensemble dans les données actuelles, car Lexique 3 marque le `°` de façon incohérente pour le e muet.
+- Les variantes régionales et l’alternance classique masculin/féminin complète ne sont pas couvertes dans ce MVP.
+- Aucune enrichissement du schéma JSON n’est nécessaire : les clés et le compte de syllabes de rime sont dérivés de `phon` au runtime.
 
 ## Structure
 

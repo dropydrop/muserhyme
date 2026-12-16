@@ -1,21 +1,21 @@
 import type { RhymeMode } from "./rhyme-engine";
 
 export const RHYME_MODES: readonly RhymeMode[] = [
-  "lettres",
+  "rimes",
   "assonances",
   "alliterations",
 ];
 
 export const RHYME_MODE_LABELS: Record<RhymeMode, string> = {
-  lettres: "Lettres",
+  rimes: "Rimes",
   assonances: "Assonances",
   alliterations: "Allitérations",
 };
 
 export const RHYME_MODE_HINTS: Record<RhymeMode, string> = {
-  lettres: "Terminaisons écrites",
-  assonances: "Dernière voyelle",
-  alliterations: "Phonème initial",
+  rimes: "Voyelle tonique + coda",
+  assonances: "Écho vocalique, plus large",
+  alliterations: "Consonne initiale",
 };
 
 export const SYLLABLE_VALUES = [1, 2, 3, 4, 5] as const;
@@ -51,8 +51,10 @@ export function buildSearchUrl({
   const params = new URLSearchParams();
   const trimmedQuery = query.trim();
   if (trimmedQuery) params.set("mot", trimmedQuery);
-  if (mode !== "lettres") params.set("mode", mode);
-  if (syllables !== null) params.set("syllabes", String(syllables));
+  if (mode !== "rimes") params.set("mode", mode);
+  if (mode === "rimes" && syllables !== null) {
+    params.set("syllabes", String(syllables));
+  }
   if (page > 1) params.set("page", String(page));
   const search = params.toString();
   return search ? `/?${search}` : "/";

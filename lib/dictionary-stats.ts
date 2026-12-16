@@ -1,4 +1,5 @@
 import { getPhonemeClass, tokenizePhonemes } from "./phonetics";
+import { getRhymeKey } from "./rhyme-engine";
 import type { DictionaryEntry } from "./types";
 
 export interface DictionaryStats {
@@ -16,20 +17,18 @@ export function computeDictionaryStats(entries: readonly DictionaryEntry[]): Dic
 
   for (const entry of entries) {
     words.add(entry.word);
+    const key = getRhymeKey(entry.phon);
+    if (key !== null) {
+      endings.add(key);
+    }
     const phonemes = tokenizePhonemes(entry.phon);
-    let lastVowelIndex = -1;
-    for (let index = 0; index < phonemes.length; index++) {
-      const symbol = phonemes[index];
+    for (const symbol of phonemes) {
       const phonemeClass = getPhonemeClass(symbol);
       if (phonemeClass === "vowel") {
         vowels.add(symbol);
-        lastVowelIndex = index;
       } else if (phonemeClass === "consonant") {
         consonants.add(symbol);
       }
-    }
-    if (lastVowelIndex !== -1) {
-      endings.add(phonemes.slice(lastVowelIndex).join(""));
     }
   }
 

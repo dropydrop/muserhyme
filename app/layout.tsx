@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "MuseRhyme — Dictionnaire de rimes français",
   description:
-    "Trouvez des mots qui riment en français : terminaisons écrites, assonances et allitérations, avec filtre de syllabes.",
+    "Trouvez des mots qui riment en français : rimes phonologiques, assonances et allitérations, avec filtre de syllabes sur les rimes.",
 };
 
 export default function RootLayout({

@@ -60,10 +60,12 @@ export function SearchControls({
   }
 
   function handleModeChange(nextMode: RhymeMode) {
+    const nextSyllables = nextMode === "rimes" ? syllables : null;
     setMode(nextMode);
+    setSyllables(nextSyllables);
     if (query.trim()) {
       setError(null);
-      navigate(query, nextMode, syllables);
+      navigate(query, nextMode, nextSyllables);
     }
   }
 
@@ -165,20 +167,27 @@ export function SearchControls({
               htmlFor={syllablesId}
               className="mb-1.5 block text-sm font-medium text-stone-800 dark:text-stone-200"
             >
-              Nombre de syllabes
+              Syllabes de la rime
             </label>
             <select
               id={syllablesId}
               value={syllables === null ? "" : String(syllables)}
+              disabled={mode !== "rimes"}
               onChange={(event) => handleSyllablesChange(event.target.value)}
-              className="h-12 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 shadow-sm outline-none transition focus:border-stone-500 focus-visible:ring-2 focus-visible:ring-stone-200 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100 dark:focus:border-stone-500 dark:focus-visible:ring-stone-600"
+              className="h-12 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 shadow-sm outline-none transition focus:border-stone-500 focus-visible:ring-2 focus-visible:ring-stone-200 disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100 dark:focus:border-stone-500 dark:focus-visible:ring-stone-600 dark:disabled:bg-stone-900 dark:disabled:text-stone-500"
             >
-              <option value="">Toutes</option>
-              {SYLLABLE_VALUES.map((value) => (
-                <option key={value} value={value}>
-                  {value} syllabe{value > 1 ? "s" : ""}
-                </option>
-              ))}
+              {mode === "rimes" ? (
+                <>
+                  <option value="">Toutes</option>
+                  {SYLLABLE_VALUES.map((value) => (
+                    <option key={value} value={value}>
+                      {value} syllabe{value > 1 ? "s" : ""}
+                    </option>
+                  ))}
+                </>
+              ) : (
+                <option value="">Non applicable</option>
+              )}
             </select>
           </div>
         </div>

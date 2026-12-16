@@ -14,7 +14,7 @@ function getFirstValue(value: string | string[] | undefined): string | null {
 }
 
 function parseMode(value: string | null): RhymeMode {
-  return RHYME_MODES.find((mode) => mode === value) ?? "lettres";
+  return RHYME_MODES.find((mode) => mode === value) ?? "rimes";
 }
 
 function parseSyllables(value: string | null): number | null {
@@ -37,7 +37,8 @@ export default async function HomePage({
   const params = await searchParams;
   const query = (getFirstValue(params.mot) ?? "").trim();
   const mode = parseMode(getFirstValue(params.mode));
-  const syllables = parseSyllables(getFirstValue(params.syllabes));
+  const syllables =
+    mode === "rimes" ? parseSyllables(getFirstValue(params.syllabes)) : null;
   const page = parsePage(getFirstValue(params.page));
 
   const dictionary = await loadDictionary();
@@ -86,8 +87,8 @@ export default async function HomePage({
             Trouvez des rimes en français.
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-600 dark:text-stone-300 sm:text-base">
-            Terminaisons écrites, assonances ou allitérations : explorez le lexique à partir
-            d’un mot, avec un filtre de syllabes.
+            Rimes phonologiques, assonances ou allitérations : explorez le lexique à partir
+            d’un mot. Le filtre de syllabes s’applique aux rimes.
           </p>
         </div>
 

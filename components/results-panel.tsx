@@ -15,35 +15,29 @@ const SECONDARY_LINK_CLASS =
   "inline-flex h-10 items-center justify-center rounded-xl border border-stone-300 bg-white px-4 text-sm font-medium text-stone-700 shadow-sm transition hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400 focus-visible:ring-offset-2 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700 dark:focus-visible:ring-stone-500 dark:focus-visible:ring-offset-stone-900";
 
 const EXAMPLES: ReadonlyArray<{ query: string; mode: RhymeMode }> = [
-  { query: "amour", mode: "assonances" },
-  { query: "bonjour", mode: "lettres" },
-  { query: "soleil", mode: "alliterations" },
+  { query: "amour", mode: "rimes" },
+  { query: "café", mode: "assonances" },
+  { query: "bonjour", mode: "alliterations" },
 ];
 
-function formatLetterCount(count: number): string {
-  return `${count} lettre${count > 1 ? "s" : ""}`;
-}
-
 function MatchDescription({ match, mode }: { match: RhymeMatch; mode: RhymeMode }) {
-  if (mode === "lettres") {
-    const length = match.suffixLength ?? Array.from(match.matched).length;
+  if (mode === "rimes") {
     return (
       <>
-        Suffixe commun <code className="rounded-md bg-stone-100 px-1.5 py-0.5 font-mono font-semibold text-stone-900 dark:bg-stone-800 dark:text-stone-100">{match.matched}</code>{" "}
-        <span className="text-stone-500 dark:text-stone-400">({formatLetterCount(length)})</span>
+        Rime <code className="rounded-md bg-stone-100 px-1.5 py-0.5 font-mono font-semibold text-stone-900 dark:bg-stone-800 dark:text-stone-100">{match.matched}</code>
       </>
     );
   }
   if (mode === "assonances") {
     return (
       <>
-        Voyelle finale <code className="rounded-md bg-stone-100 px-1.5 py-0.5 font-mono font-semibold text-stone-900 dark:bg-stone-800 dark:text-stone-100">{match.matched}</code>
+        Voyelle tonique <code className="rounded-md bg-stone-100 px-1.5 py-0.5 font-mono font-semibold text-stone-900 dark:bg-stone-800 dark:text-stone-100">{match.matched}</code>
       </>
     );
   }
   return (
     <>
-      Phonème initial <code className="rounded-md bg-stone-100 px-1.5 py-0.5 font-mono font-semibold text-stone-900 dark:bg-stone-800 dark:text-stone-100">{match.matched}</code>
+      Consonne initiale <code className="rounded-md bg-stone-100 px-1.5 py-0.5 font-mono font-semibold text-stone-900 dark:bg-stone-800 dark:text-stone-100">{match.matched}</code>
     </>
   );
 }
@@ -97,7 +91,8 @@ export function ResultsPanel({ result }: { result: RhymeSearchResult | null }) {
           </h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-600 dark:text-stone-300">
             Saisissez un mot et choisissez un type de rime. Les résultats sont classés par
-            pertinence puis par fréquence d’usage, en diversifiant les familles de mots.
+            proximité phonétique, puis par fréquence d’usage. Le filtre de syllabes s’applique
+            aux rimes.
           </p>
 
           <div className="mt-6">
@@ -122,11 +117,12 @@ export function ResultsPanel({ result }: { result: RhymeSearchResult | null }) {
 
           <div className="mt-6 rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm leading-6 text-stone-600 dark:border-stone-800 dark:bg-stone-950/60 dark:text-stone-300">
             <p>
-              <span className="font-medium text-stone-800 dark:text-stone-100">Lettres</span> : terminaisons
-              écrites communes. <span className="font-medium text-stone-800 dark:text-stone-100">Assonances</span> :
-              même dernière voyelle phonétique, avec priorité à la même finale phonétique.{" "}
-              <span className="font-medium text-stone-800 dark:text-stone-100">Allitérations</span> : même phonème
-              initial, voyelles et semi-voyelles comprises.
+              <span className="font-medium text-stone-800 dark:text-stone-100">Rimes</span> : bloc
+              phonétique depuis la dernière voyelle tonique jusqu’à la fin, coda comprise.{" "}
+              <span className="font-medium text-stone-800 dark:text-stone-100">Assonances</span> :
+              même voyelle tonique seule, sans coda ; écho vocalique plus large.{" "}
+              <span className="font-medium text-stone-800 dark:text-stone-100">Allitérations</span> :
+              même consonne initiale ; une initiale vocalique ou semi-vocalique n’a pas de clé.
             </p>
           </div>
         </div>
@@ -156,22 +152,11 @@ export function ResultsPanel({ result }: { result: RhymeSearchResult | null }) {
         <StateShell title="Prononciation indisponible">
           <p>
             Le mot « <strong className="font-semibold text-stone-800 dark:text-stone-100">{result.normalizedQuery}</strong>{" "}
-            » est absent du dictionnaire. Le mode {RHYME_MODE_LABELS[result.mode]} s’appuie sur la
+            » est absent du dictionnaire. Les modes {RHYME_MODE_LABELS.rimes},{" "}
+            {RHYME_MODE_LABELS.assonances} et {RHYME_MODE_LABELS.alliterations} s’appuient sur la
             prononciation fournie par Lexique 3 : aucune transcription n’est inventée.
           </p>
-          <p>Vous pouvez tout de même chercher des terminaisons écrites à partir de son orthographe.</p>
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href={buildSearchUrl({
-                query: result.normalizedQuery,
-                mode: "lettres",
-                syllables: result.syllableFilter,
-              })}
-              className={SECONDARY_LINK_CLASS}
-            >
-              Rechercher en mode Lettres
-            </Link>
-          </div>
+          <p>Essayez un autre mot présent dans le dictionnaire.</p>
         </StateShell>
       </section>
     );
@@ -179,9 +164,11 @@ export function ResultsPanel({ result }: { result: RhymeSearchResult | null }) {
 
   if (result.status === "no_key") {
     const explanation =
-      result.mode === "assonances"
-        ? "ne contient aucune voyelle phonétique exploitable"
-        : "ne contient aucun phonème initial exploitable";
+      result.mode === "rimes"
+        ? "ne contient aucune voyelle non-schwa exploitable pour construire une rime"
+        : result.mode === "assonances"
+          ? "ne contient aucune voyelle tonique exploitable (le schwa final non tonique est ignoré)"
+          : "commence par une voyelle ou une semi-voyelle, ou ne contient aucun phonème : une allitération exige une consonne initiale";
     return (
       <section
         aria-label="Résultats de recherche"
@@ -215,18 +202,18 @@ export function ResultsPanel({ result }: { result: RhymeSearchResult | null }) {
             Aucun mot ne correspond à «{" "}
             <strong className="font-semibold text-stone-800 dark:text-stone-100">{result.normalizedQuery}</strong> » en
             mode {RHYME_MODE_LABELS[result.mode]}
-            {result.syllableFilter !== null
-              ? ` avec ${formatSyllables(result.syllableFilter)}`
+            {result.mode === "rimes" && result.syllableFilter !== null
+              ? ` avec ${formatSyllables(result.syllableFilter)} de la rime`
               : ""}
             .
           </p>
           <p>
-            {result.syllableFilter !== null
+            {result.mode === "rimes" && result.syllableFilter !== null
               ? "Essayez en retirant le filtre de syllabes, ou changez de type de rime."
               : "Essayez un autre type de rime ou une autre requête."}
           </p>
           <div className="flex flex-wrap gap-2">
-            {result.syllableFilter !== null ? (
+            {result.mode === "rimes" && result.syllableFilter !== null ? (
               <Link
                 href={buildSearchUrl({
                   query: result.normalizedQuery,
@@ -251,9 +238,11 @@ export function ResultsPanel({ result }: { result: RhymeSearchResult | null }) {
 
   const resultLabel = result.total > 1 ? "résultats" : "résultat";
   const filterLabel =
-    result.syllableFilter === null
-      ? "Toutes les syllabes"
-      : formatSyllables(result.syllableFilter);
+    result.mode !== "rimes"
+      ? "Non applicable"
+      : result.syllableFilter === null
+        ? "Toutes les syllabes"
+        : `${formatSyllables(result.syllableFilter)} de la rime`;
 
   return (
     <section
