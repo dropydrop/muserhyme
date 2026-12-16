@@ -68,6 +68,10 @@ L'interface est une page unique rendue côté serveur : formulaire de recherche 
 - **Source** : la page indique `Lexique 3` ou `démo`. En mode démo, un bandeau signale que les résultats sont limités.
 - **États** : premier chargement, `phonetics_unavailable` (mot absent du dictionnaire pour un mode phonétique, avec passerelle vers `Lettres`), `no_key` (mot sans clé exploitable pour le mode demandé), aucun résultat et erreur de chargement. Aucune prononciation n'est inventée.
 
+### Thème sombre par défaut
+
+Le thème sombre est appliqué par défaut avec la classe `dark` sur `<html>` (stratégie A : mode sombre forcé, sans bascule ni détection de la préférence système). Les styles `dark:` de Tailwind sont activés par `@custom-variant dark` dans `app/globals.css`. La classe étant rendue côté serveur, il n'y a pas de flash clair au chargement. Les styles clairs de base sont conservés pour permettre un mode clair ultérieur (retrait de la classe `dark` ou ajout d'un sélecteur).
+
 ### Paramètres d'URL
 
 La recherche est partageable et actualisable via l'URL :

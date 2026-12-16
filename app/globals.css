@@ -1,7 +1,13 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   color-scheme: light;
+}
+
+:root.dark {
+  color-scheme: dark;
 }
 
 body {
@@ -18,4 +24,9 @@ body {
 ::selection {
   background-color: var(--color-stone-900);
   color: var(--color-white);
+}
+
+:root.dark ::selection {
+  background-color: var(--color-stone-100);
+  color: var(--color-stone-950);
 }
