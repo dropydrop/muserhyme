@@ -2,7 +2,7 @@
 
 Dictionnaire de rimes français construit avec Next.js (App Router), TypeScript et Tailwind CSS.
 
-Le projet est en **phase 3** : l'interface MVP est en place et s'appuie sur les fondations, les données et le moteur de rimes (`lib/rhyme-engine.ts`) testés en phases 1 et 2.
+Le projet est en **phase 4** : le dictionnaire (`/`) et l’analyseur de textes (`/analyseur`) sont en place et s’appuient sur les fondations, les données et le moteur de rimes (`lib/rhyme-engine.ts`) testés en phases 1 et 2.
 
 ## Prérequis
 
@@ -57,16 +57,29 @@ npm start
 - Pagination : page suivante/précédente, en conservant la requête, le mode et le filtre.
 - Mot absent en mode phonétique : message `phonetics_unavailable` pour `Rimes`, `Assonances` et `Allitérations`.
 - Source affichée : `Lexique 3` en fonctionnement normal (et non `démo`).
+- Onglet `Analyseur` : coller un texte, cliquer sur `Analyser`, vérifier le surlignage des rimes, les syllabes par ligne et le total, puis ouvrir le menu d’un mot et remplacer un mot par une suggestion.
 
 ## Interface
 
-L’interface est une page unique rendue côté serveur : formulaire de recherche (client), résultats et statistiques (serveur).
+L’interface comprend deux pages rendues côté serveur, reliées par une navigation partagée en haut : **Dictionnaire** (`/`) et **Analyseur** (`/analyseur`). La page dictionnaire reste un formulaire de recherche (client), des résultats et des statistiques (serveur).
 
 - **Recherche** : un mot, un type de rime (`Rimes` — « Mêmes sons finaux », `Assonances` — « Mêmes voyelles », `Allitérations` — « Mêmes consonnes ») et, uniquement pour `Rimes`, un filtre facultatif de 1 à 5 syllabes. Les définitions techniques complètes des modes sont disponibles dans l’infobulle de chaque mode et dans l’encart permanent de l’interface. Changer une option relance la recherche si un mot est déjà saisi ; les options non applicables au mode courant sont désactivées.
 - **Résultats** : 50 résultats par page, triés par proximité phonétique puis fréquence. L’en-tête affiche uniquement le mot saisi avec chaque phonème sous forme de bouton cliquable (multi-sélection, sans bouton d’effacement) et, à droite, le nombre de résultats. Dès qu’au moins un phonème est sélectionné, la page courante est réordonnée sans filtrage ni changement du total ou de la pagination : d’abord les candidats contenant tous les phonèmes sélectionnés, puis ceux qui les placent à la même position depuis la fin (dernier phonème = position 1), puis le plus de phonèmes à la bonne position, puis le plus de phonèmes sélectionnés présents, puis l’ordre normal du moteur. La sélection est locale à la session et se réinitialise quand le mot cible change. Chaque ligne affiche le mot, puis sa transcription Lexique 3 avec les phonèmes correspondants en gras, suivie du nombre de syllabes totales ; la fréquence n’est jamais affichée. Une pagination conserve la requête, le mode et le filtre. Chaque mot — y compris les homophones partageant exactement le même `phon` — reste sur sa propre ligne, sans regroupement ni compteur, afin de pouvoir être trié individuellement via les boutons de phonèmes ; le total et la pagination restent ceux du moteur.
 - **Statistiques** : nombre de graphies distinctes, de clés de rime distinctes (bloc depuis la dernière voyelle non-schwa jusqu’à la fin), de voyelles distinctes et de consonnes distinctes (les semi-voyelles ne sont comptées ni dans les voyelles ni dans les consonnes).
 - **Source** : la page indique `Lexique 3` ou `démo`. En mode démo, un bandeau signale que les résultats sont limités.
 - **États** : premier chargement, `phonetics_unavailable` (mot absent du dictionnaire pour un mode phonétique, aucune transcription n’est inventée), `no_key` (pas d’écho exploitable : aucune voyelle non-schwa en `Rimes`, aucune voyelle en `Assonances`, aucune consonne en `Allitérations`), aucun résultat et erreur de chargement.
+
+## Analyseur de texte
+
+La page `/analyseur` contient une zone de texte, un bouton `Analyser` et le résultat en dessous ; la zone de texte reste au-dessus pour relancer une analyse. La logique est dans `lib/analyzer.ts` (sans accès fichier), les routes serveur dans `app/api/analyze/route.ts` et `app/api/suggest/route.ts`.
+
+- **Découpage** : les mots sont repérés avec `[a-zA-Zàâäéèêëïîôöùûüÿçœæ'-]+`. Les élisions courantes sont ignorées (`l'amour` → `amour` analysé). Un mot composé connu reste entier (`peut-être`) ; sinon il est découpé sur le trait d’union ou l’apostrophe (`peut` + `être`).
+- **Mots inconnus** : un mot absent du dictionnaire est signalé par `?` ; sa transcription, sa clé, sa syllabation et son nombre de syllabes restent inconnus (`+ ?`), sans invention.
+- **Rimes** : les mots connus sont groupés uniquement lorsqu’ils partagent exactement la même clé de rime (`getRhymeKey`). Un groupe doit contenir au moins deux mots ; un mot isolé ou sans clé n’est jamais surligné. Aucun schéma de rimes, aucune richesse et aucune assonance/allitération ne sont calculés dans cette vue.
+- **Surlignage** : seule la partie rimante orthographique est marquée, à partir du groupe vocalique de la voyelle tonique (en ignorant un `e` final muet simple) et jusqu’à la fin du mot : `ordinateur` → `eur`, `blanche` → `anche`, `amour` → `our`. Les groupes utilisent six couleurs cycliques lisibles en thème sombre.
+- **Syllabes** : le nombre de syllabes est additionné par ligne et au total à partir de `nbsyll` du dictionnaire ; chaque ligne affiche `+ ?` si elle contient au moins un mot inconnu.
+- **Menu d’un mot** : un clic ouvre un menu avec la transcription phonétique, la clé de rime, 12 suggestions de rimes triées par pertinence (le moteur `Rimes`), et un champ de saisie manuelle. L’autocomplétion par préfixe renvoie au plus 10 mots, classés d’abord par pertinence de rime par rapport au mot cible (rang dans les résultats `Rimes`), puis par fréquence. Cliquer sur une suggestion ou valider la saisie remplace le mot dans le texte et relance l’analyse ; il n’y a ni annulation, ni réécriture automatique, ni génération.
+- **API** : `POST /api/analyze` reçoit `{ "text": "..." }` et renvoie les mots, lignes, groupes et totaux en JSON. `POST /api/suggest` reçoit `{ "target": "amour", "prefix": "j" }` (`prefix` facultatif) et renvoie `suggestions` (12 max) et `completions` (10 max). Le dictionnaire est chargé uniquement côté serveur et n’est jamais envoyé au client.
 
 ### Thème sombre par défaut
 
@@ -176,9 +189,9 @@ Actif uniquement en `Rimes`. Il compare `rhymeSyllables`, c’est-à-dire le nom
 
 ## Structure
 
-- `app/` : page, layout, styles, chargement et gestion d'erreur Next.js
-- `components/` : formulaire de recherche, résultats, pagination et statistiques
-- `lib/` : types, normalisation, phonétique, chargement du dictionnaire, statistiques, présentation et moteur de rimes
+- `app/` : pages (`/` et `/analyseur`), layout, styles, routes API (`/api/analyze` et `/api/suggest`), chargement et gestion d'erreur Next.js
+- `components/` : navigation partagée, formulaire de recherche, résultats, pagination, statistiques et analyseur de texte
+- `lib/` : types, normalisation, phonétique, chargement du dictionnaire, statistiques, présentation, moteur de rimes et logique de l’analyseur
 - `scripts/` : génération du dictionnaire
 - `tests/` : tests unitaires
 - `data/` : données de démonstration et fichiers générés

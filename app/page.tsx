@@ -1,5 +1,6 @@
 import { SearchControls } from "../components/search-controls";
 import { ResultsPanel } from "../components/results-panel";
+import { SiteHeader } from "../components/site-header";
 import { StatsGrid } from "../components/stats-grid";
 import { loadDictionary } from "../lib/dictionary";
 import { getDictionaryStats } from "../lib/dictionary-stats";
@@ -54,35 +55,7 @@ export default async function HomePage({
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="border-b border-stone-200 bg-white/80 dark:border-stone-800 dark:bg-stone-950/85">
-        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-4 sm:px-6">
-          <div className="flex items-baseline gap-3">
-            <span className="text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100">
-              MuseRhyme
-            </span>
-            <span className="text-sm text-stone-500 dark:text-stone-400">
-              Dictionnaire de rimes
-            </span>
-          </div>
-          <span
-            className={
-              isDemo
-                ? "inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100"
-                : "inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs font-medium text-stone-600 dark:border-stone-800 dark:bg-stone-900 dark:text-stone-300"
-            }
-          >
-            <span
-              aria-hidden="true"
-              className={
-                isDemo
-                  ? "h-1.5 w-1.5 rounded-full bg-amber-500"
-                  : "h-1.5 w-1.5 rounded-full bg-emerald-500"
-              }
-            />
-            Source : {isDemo ? "démo" : "Lexique 3"}
-          </span>
-        </div>
-      </header>
+      <SiteHeader active="dictionnaire" isDemo={isDemo} />
 
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10">
         <div>
