@@ -6,7 +6,6 @@ import {
   RHYME_MODE_LABELS,
   RHYME_MODES,
   buildSearchUrl,
-  formatNumber,
   formatSyllables,
 } from "../lib/presentation";
 import { Pagination } from "./pagination";
@@ -216,35 +215,11 @@ export function ResultsPanel({ result }: { result: RhymeSearchResult | null }) {
     );
   }
 
-  const resultLabel = result.total > 1 ? "résultats" : "résultat";
-  const filterLabel =
-    result.mode !== "rimes"
-      ? "Non applicable"
-      : result.syllableFilter === null
-        ? "Toutes les syllabes"
-        : `${formatSyllables(result.syllableFilter)} de la rime`;
-
   return (
     <section
       aria-label="Résultats de recherche"
       className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm dark:border-stone-800 dark:bg-stone-900"
     >
-      <div className="border-b border-stone-200 px-4 py-4 dark:border-stone-800 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center rounded-full bg-stone-900 px-2.5 py-1 text-xs font-medium text-white dark:bg-stone-100 dark:text-stone-900">
-              {RHYME_MODE_LABELS[result.mode]}
-            </span>
-            <span className="inline-flex items-center rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-              {filterLabel}
-            </span>
-          </div>
-          <p className="text-sm text-stone-500 dark:text-stone-400">
-            {formatNumber(result.total)} {resultLabel}
-          </p>
-        </div>
-      </div>
-
       <RhymeResultsList key={result.normalizedQuery} result={result} />
 
       {result.totalPages > 1 ? (
