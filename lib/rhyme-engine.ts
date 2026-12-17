@@ -4,6 +4,8 @@ import type { DictionaryEntry } from "./types";
 
 export type RhymeMode = "rimes" | "assonances" | "alliterations";
 
+export type RhymeGender = "feminine" | "masculine";
+
 export const RHYME_PAGE_SIZE = 50;
 
 export type RhymeSearchStatus =
@@ -20,6 +22,8 @@ export interface RhymeMatch extends DictionaryEntry {
 export interface RhymeSearchOptions {
   mode: RhymeMode;
   syllables?: number | null;
+  gender?: RhymeGender | null;
+  classical?: boolean;
   page?: number;
   pageSize?: number;
 }
@@ -29,6 +33,8 @@ export interface RhymeSearchResult {
   mode: RhymeMode;
   normalizedQuery: string;
   syllableFilter: number | null;
+  gender: RhymeGender | null;
+  classical: boolean;
   total: number;
   page: number;
   pageSize: number;
@@ -119,6 +125,16 @@ export function getLastVowelPhoneme(phon: string): string | null {
   return analyzePhone(phon).tonicVowel;
 }
 
+function getGenderFromPhonemes(phonemes: readonly string[]): RhymeGender | null {
+  const lastPhoneme = phonemes[phonemes.length - 1];
+  if (lastPhoneme === undefined) return null;
+  return lastPhoneme === "°" ? "feminine" : "masculine";
+}
+
+export function getRhymeGender(phon: string): RhymeGender | null {
+  return getGenderFromPhonemes(tokenizePhonemes(phon));
+}
+
 export function getRhymeKey(phon: string): string | null {
   return analyzePhone(phon).rhymeKey;
 }
@@ -206,21 +222,37 @@ function commonSubsequence(
   return sequence.reverse();
 }
 
+function getClassicalRhymeKey(analysis: PhonAnalysis): string | null {
+  if (analysis.rhymeKey === null) return null;
+  return analysis.rhymeKey.endsWith("°")
+    ? analysis.rhymeKey.slice(0, -1)
+    : analysis.rhymeKey;
+}
+
 function evaluatePair(
   mode: RhymeMode,
   target: PhonAnalysis,
   candidate: PhonAnalysis,
+  classical: boolean,
 ): PairMatch | null {
   if (mode === "rimes") {
-    if (
-      target.rhymeKey === null ||
-      candidate.rhymeKey === null ||
-      target.rhymeKey !== candidate.rhymeKey
-    ) {
+    const targetGender = getGenderFromPhonemes(target.phonemes);
+    const useClassical = classical && targetGender !== null;
+    const targetKey = useClassical
+      ? getClassicalRhymeKey(target)
+      : target.rhymeKey;
+    const candidateKey = useClassical
+      ? getClassicalRhymeKey(candidate)
+      : candidate.rhymeKey;
+    if (targetKey === null || candidateKey === null || targetKey !== candidateKey) {
       return null;
     }
+    if (useClassical) {
+      const candidateGender = getGenderFromPhonemes(candidate.phonemes);
+      if (candidateGender === null || candidateGender === targetGender) return null;
+    }
     return {
-      matched: candidate.rhymeKey,
+      matched: candidateKey,
       richness:
         commonPrefixLength(target.rhymeBlock, candidate.rhymeBlock) +
         getSupportLength(target, candidate),
@@ -268,6 +300,8 @@ function buildEmptyResult(
   status: Exclude<RhymeSearchStatus, "ok">,
   normalizedQuery: string,
   syllableFilter: number | null,
+  gender: RhymeGender | null,
+  classical: boolean,
   pageSize: number,
 ): RhymeSearchResult {
   return {
@@ -275,6 +309,8 @@ function buildEmptyResult(
     mode: options.mode,
     normalizedQuery,
     syllableFilter,
+    gender,
+    classical,
     total: 0,
     page: 1,
     pageSize,
@@ -314,6 +350,11 @@ export function searchRhymes(
     Number.isInteger(options.syllables)
       ? options.syllables
       : null;
+  const gender =
+    options.gender === "feminine" || options.gender === "masculine"
+      ? options.gender
+      : null;
+  const classical = options.mode === "rimes" && options.classical === true;
 
   if (normalizedQuery.length === 0) {
     return buildEmptyResult(
@@ -321,6 +362,8 @@ export function searchRhymes(
       "empty_query",
       normalizedQuery,
       syllableFilter,
+      gender,
+      classical,
       pageSize,
     );
   }
@@ -338,6 +381,8 @@ export function searchRhymes(
       "phonetics_unavailable",
       normalizedQuery,
       syllableFilter,
+      gender,
+      classical,
       pageSize,
     );
   }
@@ -351,15 +396,29 @@ export function searchRhymes(
       "no_key",
       normalizedQuery,
       syllableFilter,
+      gender,
+      classical,
       pageSize,
     );
   }
 
   const candidates: CandidateMatch[] = [];
+  const classicalActive =
+    classical &&
+    usableTargets.some(
+      (target) => getGenderFromPhonemes(target.phonemes) !== null,
+    );
   for (const entry of entries) {
     if (entry.word === normalizedQuery) continue;
 
     const analysis = analyzePhone(entry.phon);
+    if (
+      !classicalActive &&
+      gender !== null &&
+      getGenderFromPhonemes(analysis.phonemes) !== gender
+    ) {
+      continue;
+    }
     if (
       options.mode === "rimes" &&
       syllableFilter !== null &&
@@ -371,7 +430,7 @@ export function searchRhymes(
     let bestMatch: PairMatch | null = null;
     let bestExact = 0;
     for (const target of usableTargets) {
-      const match = evaluatePair(options.mode, target, analysis);
+      const match = evaluatePair(options.mode, target, analysis, classical);
       if (!match) continue;
       const exact =
         options.mode === "rimes" && entry.phon === target.phon ? 1 : 0;
@@ -429,6 +488,8 @@ export function searchRhymes(
     mode: options.mode,
     normalizedQuery,
     syllableFilter,
+    gender,
+    classical,
     total,
     page,
     pageSize,

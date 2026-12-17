@@ -62,7 +62,7 @@ npm start
 
 L’interface est une page unique rendue côté serveur : formulaire de recherche (client), résultats et statistiques (serveur).
 
-- **Recherche** : un mot, un type de rime (`Rimes`, `Assonances`, `Allitérations`) et, uniquement pour `Rimes`, un filtre facultatif de 1 à 5 syllabes. Changer de mode ou de filtre relance la recherche si un mot est déjà saisi.
+- **Recherche** : un mot, un type de rime (`Rimes`, `Assonances`, `Allitérations`), un genre de rime facultatif (`Tous`, `Féminin`, `Masculin`) disponible dans tous les modes et, uniquement pour `Rimes`, un filtre facultatif de 1 à 5 syllabes ainsi qu’une option « Rimes classiques » (alternance masculin/féminin, prioritaire sur le filtre de genre). Changer une option relance la recherche si un mot est déjà saisi ; les options non applicables au mode courant sont désactivées.
 - **Résultats** : 50 résultats par page, triés par proximité phonétique puis fréquence. Chaque ligne affiche le mot, la correspondance, la transcription Lexique 3, le nombre de syllabes totales et la fréquence. Une pagination conserve la requête, le mode et le filtre. À l’affichage, les graphies d’une même page qui partagent exactement le même `phon` sont regroupées sous un représentant (mot le plus court, puis le plus fréquent en cas d’égalité), avec un compteur `×N` et la liste des autres graphies ; le total et la pagination restent ceux du moteur.
 - **Statistiques** : nombre de graphies distinctes, de clés de rime distinctes (bloc depuis la dernière voyelle non-schwa jusqu’à la fin), de voyelles distinctes et de consonnes distinctes (les semi-voyelles ne sont comptées ni dans les voyelles ni dans les consonnes).
 - **Source** : la page indique `Lexique 3` ou `démo`. En mode démo, un bandeau signale que les résultats sont limités.
@@ -79,6 +79,8 @@ La recherche est partageable et actualisable via l'URL :
 - `mot` : mot recherché ;
 - `mode` : `rimes` (valeur par défaut), `assonances` ou `alliterations` ;
 - `syllabes` : entier de 1 à 5, uniquement pris en compte avec `mode=rimes` ;
+- `genre` : `feminin` ou `masculin` (omis pour « Tous »), actif dans tous les modes ;
+- `classique` : `1` pour activer les rimes classiques par alternance masculin/féminin (omis si désactivé), uniquement pris en compte avec `mode=rimes` ; prioritaire sur `genre` ;
 - `page` : numéro de page à partir de 1 (une page hors limites est ramenée à la dernière page disponible par le moteur).
 
 Exemple : `/?mot=amour&mode=rimes&syllabes=1&page=1`.
@@ -107,7 +109,7 @@ La notation a été confrontée au *Manuel de Lexique 3* (New & Pallier, Tableau
 npm run build:dictionary
 ```
 
-Le script lit les colonnes `ortho`, `phon`, `nbsyll` et `freqlemfilms2`, applique les filtres (`freqlemfilms2 >= 5`, longueur orthographique <= 16, `nbsyll` entre 1 et 5), fusionne les doublons stricts en gardant la fréquence maximale et conserve les variantes de prononciation. Il écrit :
+Le script lit les colonnes `ortho`, `phon`, `nbsyll` et `freqlemfilms2`, applique les filtres (`freqlemfilms2 >= 0.5`, longueur orthographique <= 16, `nbsyll` entre 1 et 5), fusionne les doublons stricts en gardant la fréquence maximale et conserve les variantes de prononciation. Le seuil abaissé à `0.5` inclut des mots français valides mais rares dans le corpus de sous-titres, comme `salarié` (`freqlemfilms2` max `0.52`). Avec les données actuelles, le dictionnaire passe de **38 249 à 75 795 entrées** et de **2 640 832 octets (2,64 Mo décimal / 2,52 MiB)** à **5 227 325 octets (5,23 Mo décimal / 4,99 MiB)** ; 142 694 lignes sont lues, 58 784 filtrées et 8 115 doublons stricts fusionnés. Il écrit :
 
 - `data/muserhyme-dictionary.json` : liste compacte et triée des entrées ;
 - `data/muserhyme-dictionary.meta.json` : source (`lexique` ou `demo`) et nombre d'entrées.
@@ -119,7 +121,7 @@ Le script lit les colonnes `ortho`, `phon`, `nbsyll` et `freqlemfilms2`, appliqu
 
 Si le TSV est absent mais que `data/muserhyme-dictionary.json` existe déjà, le script ne le modifie pas. Si ni le TSV ni le JSON complet ne sont présents, le script peut générer le JSON à partir du fichier de démonstration (source `demo`).
 
-Le JSON est lu côté serveur avec `fs` ; il ne doit jamais être importé dans un composant client.
+Le JSON est lu côté serveur avec `fs` ; il ne doit jamais être importé dans un composant client. Il pèse environ 5,23 Mo (4,99 MiB), au-delà de la limite Vercel de 4,5 Mo pour une réponse HTTP, mais il n’est jamais renvoyé au client : cette limite ne s’applique donc pas à ce fichier sur disque.
 
 ## Moteur de rimes
 
@@ -142,6 +144,11 @@ Le moteur est dans `lib/rhyme-engine.ts`. Il est indépendant de React et ne fai
 ### Filtre de syllabes
 
 Actif uniquement en `Rimes`. Il compare `rhymeSyllables`, c’est-à-dire le nombre de voyelles du bloc rimant seulement (y compris `°` final), jamais le nombre total `syllables` du mot. Exemple : `toujours` (`tuZuR`, 2 syllabes totales, 1 syllabe de rime) passe le filtre `syllabes=1` pour `amour`. Le filtre est désactivé en `Assonances` et `Allitérations`.
+
+### Genre et rimes classiques
+
+- **Genre** (`getRhymeGender`) : une rime est féminine lorsque le dernier phonème de `phon` est le schwa `°`, masculine sinon ; un `phon` vide renvoie `null`. C’est une approximation de la graphie (e muet final `e`, `es`, `ent` silencieux) : Lexique 3 est incohérent sur la présence du `°` (cf. `table` vs `probable`). Le filtre `gender` s’applique aux candidats dans les trois modes ; le mot cible n’est pas filtré (il est déjà exclu des résultats).
+- **Rimes classiques** (`classical`) : actif uniquement en `Rimes`. En mode classique, la clé de rime ignore le `°` final pour permettre l’alternance masculin/féminin, puis seuls les candidats de genre opposé à celui du mot cible sont retenus. Exemple : `blanche` (`bl@S°`, féminin) compare la clé `@S` et retient des candidats masculins comme `dimanche` (`dim@S`) ou `blanches` (`bl@S`). `amour` (`amuR`, masculin) cherche des candidats féminins en `uR°` ; aucun mot féminin de cette terminaison n’existe dans Lexique 3, donc cette recherche donne 0 résultat, ce qui est le comportement attendu. Si `gender` et `classical` sont tous deux actifs, `classical` prime et le filtre de genre est ignoré. Si le mot cible n’a pas de genre (`phon` vide), `classical` est ignoré. Les règles classiques complémentaires (rime normande, liaison supposée, consonne d’appui) ne sont pas couvertes.
 
 ### Variantes, tri et pagination
 
@@ -168,9 +175,10 @@ Actif uniquement en `Rimes`. Il compare `rhymeSyllables`, c’est-à-dire le nom
 
 ### Limites
 
-- `table` (`tabl`) et `probable` (`pRobabl°`) ne riment pas ensemble dans les données actuelles, car Lexique 3 marque le `°` de façon incohérente pour le e muet.
+- `table` (`tabl`) et `probable` (`pRobabl°`) ne riment pas ensemble en `Rimes` par défaut dans les données actuelles, car Lexique 3 marque le `°` de façon incohérente pour le e muet ; en mode classique, la comparaison sans `°` final les rapproche.
 - Avec `N = 1`, `Assonances` et `Allitérations` sont très larges (plusieurs milliers de résultats) et les formes fléchies de même fréquence peuvent occuper les premiers rangs ; le regroupement d’affichage en atténue l’impression.
-- Les variantes régionales et l’alternance classique masculin/féminin complète ne sont pas couvertes dans ce MVP.
+- Les variantes régionales et les règles classiques complémentaires (rime normande, liaison supposée, consonne d’appui) ne sont pas couvertes dans ce MVP.
+- Le genre des rimes repose uniquement sur le `°` final de Lexique 3 (approximation, cf. `table` et `probable`) ; les rimes classiques comparent la clé sans `°` final et imposent le genre opposé. `blanc` (`bl@`) ne partage pas la clé `@S` de `blanche` (`bl@S°`) et n’apparaît donc pas dans cette recherche.
 - Aucun enrichissement du schéma JSON n’est nécessaire : les clés, séquences et le compte de syllabes de rime sont dérivés de `phon` au runtime.
 
 ## Structure

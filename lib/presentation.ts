@@ -1,4 +1,4 @@
-import type { RhymeMatch, RhymeMode } from "./rhyme-engine";
+import type { RhymeGender, RhymeMatch, RhymeMode } from "./rhyme-engine";
 
 export const RHYME_MODES: readonly RhymeMode[] = [
   "rimes",
@@ -6,10 +6,20 @@ export const RHYME_MODES: readonly RhymeMode[] = [
   "alliterations",
 ];
 
+export const RHYME_GENDERS: readonly RhymeGender[] = [
+  "feminine",
+  "masculine",
+];
+
 export const RHYME_MODE_LABELS: Record<RhymeMode, string> = {
   rimes: "Rimes",
   assonances: "Assonances",
   alliterations: "Allitérations",
+};
+
+export const RHYME_GENDER_LABELS: Record<RhymeGender, string> = {
+  feminine: "Féminin",
+  masculine: "Masculin",
 };
 
 export const RHYME_MODE_HINTS: Record<RhymeMode, string> = {
@@ -87,11 +97,15 @@ export function buildSearchUrl({
   query,
   mode,
   syllables = null,
+  gender = null,
+  classical = false,
   page = 1,
 }: {
   query: string;
   mode: RhymeMode;
   syllables?: number | null;
+  gender?: RhymeGender | null;
+  classical?: boolean;
   page?: number;
 }): string {
   const params = new URLSearchParams();
@@ -101,6 +115,10 @@ export function buildSearchUrl({
   if (mode === "rimes" && syllables !== null) {
     params.set("syllabes", String(syllables));
   }
+  if (gender !== null) {
+    params.set("genre", gender === "feminine" ? "feminin" : "masculin");
+  }
+  if (mode === "rimes" && classical) params.set("classique", "1");
   if (page > 1) params.set("page", String(page));
   const search = params.toString();
   return search ? `/?${search}` : "/";

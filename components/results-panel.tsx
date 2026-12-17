@@ -1,6 +1,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { RhymeMatch, RhymeMode, RhymeSearchResult } from "../lib/rhyme-engine";
+import type {
+  RhymeGender,
+  RhymeMatch,
+  RhymeMode,
+  RhymeSearchResult,
+} from "../lib/rhyme-engine";
 import {
   RHYME_MODE_HINTS,
   RHYME_MODE_LABELS,
@@ -57,10 +62,12 @@ function AlternativeModeLinks({
   query,
   mode,
   syllables,
+  gender,
 }: {
   query: string;
   mode: RhymeMode;
   syllables: number | null;
+  gender: RhymeGender | null;
 }) {
   const alternatives = RHYME_MODES.filter((candidate) => candidate !== mode);
 
@@ -69,7 +76,7 @@ function AlternativeModeLinks({
       {alternatives.map((alternative) => (
         <Link
           key={alternative}
-          href={buildSearchUrl({ query, mode: alternative, syllables })}
+          href={buildSearchUrl({ query, mode: alternative, syllables, gender })}
           className={SECONDARY_LINK_CLASS}
         >
           Essayer le mode {RHYME_MODE_LABELS[alternative]}
@@ -188,6 +195,7 @@ export function ResultsPanel({ result }: { result: RhymeSearchResult | null }) {
             query={result.normalizedQuery}
             mode={result.mode}
             syllables={result.syllableFilter}
+            gender={result.gender}
           />
         </StateShell>
       </section>
@@ -222,6 +230,8 @@ export function ResultsPanel({ result }: { result: RhymeSearchResult | null }) {
                   query: result.normalizedQuery,
                   mode: result.mode,
                   syllables: null,
+                  gender: result.gender,
+                  classical: result.classical,
                 })}
                 className={SECONDARY_LINK_CLASS}
               >
@@ -232,6 +242,7 @@ export function ResultsPanel({ result }: { result: RhymeSearchResult | null }) {
               query={result.normalizedQuery}
               mode={result.mode}
               syllables={result.syllableFilter}
+              gender={result.gender}
             />
           </div>
         </StateShell>
@@ -326,6 +337,8 @@ export function ResultsPanel({ result }: { result: RhymeSearchResult | null }) {
           query={result.normalizedQuery}
           mode={result.mode}
           syllables={result.syllableFilter}
+          gender={result.gender}
+          classical={result.classical}
           page={result.page}
           totalPages={result.totalPages}
         />

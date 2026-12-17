@@ -4,7 +4,11 @@ import { StatsGrid } from "../components/stats-grid";
 import { loadDictionary } from "../lib/dictionary";
 import { getDictionaryStats } from "../lib/dictionary-stats";
 import { RHYME_MODES } from "../lib/presentation";
-import { searchRhymes, type RhymeMode } from "../lib/rhyme-engine";
+import {
+  searchRhymes,
+  type RhymeGender,
+  type RhymeMode,
+} from "../lib/rhyme-engine";
 
 type RawSearchParams = Record<string, string | string[] | undefined>;
 
@@ -28,6 +32,16 @@ function parsePage(value: string | null): number {
   return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : 1;
 }
 
+function parseGender(value: string | null): RhymeGender | null {
+  if (value === "feminin") return "feminine";
+  if (value === "masculin") return "masculine";
+  return null;
+}
+
+function parseClassical(value: string | null): boolean {
+  return value === "1";
+}
+
 export default async function HomePage({
   searchParams,
 }: {
@@ -38,13 +52,22 @@ export default async function HomePage({
   const mode = parseMode(getFirstValue(params.mode));
   const syllables =
     mode === "rimes" ? parseSyllables(getFirstValue(params.syllabes)) : null;
+  const gender = parseGender(getFirstValue(params.genre));
+  const classical =
+    mode === "rimes" && parseClassical(getFirstValue(params.classique));
   const page = parsePage(getFirstValue(params.page));
 
   const dictionary = await loadDictionary();
   const stats = getDictionaryStats(dictionary.entries);
   const result =
     query.length > 0
-      ? searchRhymes(dictionary.entries, query, { mode, syllables, page })
+      ? searchRhymes(dictionary.entries, query, {
+          mode,
+          syllables,
+          gender,
+          classical,
+          page,
+        })
       : null;
   const isDemo = dictionary.source === "demo";
 
@@ -101,10 +124,12 @@ export default async function HomePage({
         ) : null}
 
         <SearchControls
-          key={`${query}|${mode}|${syllables ?? ""}`}
+          key={`${query}|${mode}|${syllables ?? ""}|${gender ?? ""}|${classical ? "1" : "0"}`}
           initialQuery={query}
           initialMode={mode}
           initialSyllables={syllables}
+          initialGender={gender}
+          initialClassical={classical}
         />
 
         <ResultsPanel result={result} />

@@ -11,7 +11,7 @@ import type { DictionaryEntry, DictionaryMeta, DictionarySource } from "../lib/t
 
 export const LEXIQUE_TSV_FILENAME = "lexique.tsv";
 export const LEXIQUE_REQUIRED_COLUMNS = ["ortho", "phon", "nbsyll", "freqlemfilms2"] as const;
-export const MIN_FREQUENCY = 5;
+export const MIN_FREQUENCY = 0.5;
 export const MAX_WORD_LENGTH = 16;
 export const MIN_SYLLABLES = 1;
 export const MAX_SYLLABLES = 5;
