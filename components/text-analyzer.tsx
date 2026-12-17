@@ -20,12 +20,16 @@ import type {
 import { formatSyllables } from "../lib/presentation";
 
 const GROUP_COLOR_CLASSES = [
-  "bg-amber-200 text-amber-950 dark:bg-amber-400/35 dark:text-amber-50",
-  "bg-sky-200 text-sky-950 dark:bg-sky-400/35 dark:text-sky-50",
-  "bg-emerald-200 text-emerald-950 dark:bg-emerald-400/35 dark:text-emerald-50",
-  "bg-rose-200 text-rose-950 dark:bg-rose-400/35 dark:text-rose-50",
-  "bg-violet-200 text-violet-950 dark:bg-violet-400/35 dark:text-violet-50",
-  "bg-orange-200 text-orange-950 dark:bg-orange-400/35 dark:text-orange-50",
+  "bg-rose-200 text-rose-950 dark:bg-rose-500/40 dark:text-rose-50",
+  "bg-orange-200 text-orange-950 dark:bg-orange-500/40 dark:text-orange-50",
+  "bg-amber-200 text-amber-950 dark:bg-amber-500/40 dark:text-amber-50",
+  "bg-lime-200 text-lime-950 dark:bg-lime-500/40 dark:text-lime-50",
+  "bg-emerald-200 text-emerald-950 dark:bg-emerald-500/40 dark:text-emerald-50",
+  "bg-teal-200 text-teal-950 dark:bg-teal-500/40 dark:text-teal-50",
+  "bg-sky-200 text-sky-950 dark:bg-sky-500/40 dark:text-sky-50",
+  "bg-indigo-200 text-indigo-950 dark:bg-indigo-500/40 dark:text-indigo-50",
+  "bg-violet-200 text-violet-950 dark:bg-violet-500/40 dark:text-violet-50",
+  "bg-fuchsia-200 text-fuchsia-950 dark:bg-fuchsia-500/40 dark:text-fuchsia-50",
 ];
 
 function getErrorMessage(payload: unknown, fallback: string): string {
@@ -60,7 +64,7 @@ function renderWordContent(word: AnalyzedWord): ReactNode {
   return (
     <>
       {word.raw.slice(0, start)}
-      <mark className={`rounded-sm px-0.5 text-inherit ${colorClass}`}>
+      <mark className={`rounded-sm px-0.5 ${colorClass}`}>
         {word.raw.slice(start)}
       </mark>
     </>
@@ -403,6 +407,8 @@ export function TextAnalyzer() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const anchorRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const resultRef = useRef<HTMLElement | null>(null);
+  const scrollOnResultRef = useRef(false);
   const requestSequence = useRef(0);
   const textareaId = useId();
   const textErrorId = useId();
@@ -434,9 +440,27 @@ export function TextAnalyzer() {
     };
   }, [activeWordId]);
 
-  async function runAnalysis(value: string) {
+  useEffect(() => {
+    if (!analysis || !scrollOnResultRef.current) return;
+    scrollOnResultRef.current = false;
+    if (analysis.words.length === 0) return;
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    resultRef.current?.scrollIntoView({
+      behavior: prefersReducedMotion ? "auto" : "smooth",
+      block: "start",
+    });
+  }, [analysis]);
+
+  async function runAnalysis(
+    value: string,
+    options: { scrollToResult?: boolean } = {},
+  ) {
     const sequence = requestSequence.current + 1;
     requestSequence.current = sequence;
+    scrollOnResultRef.current = options.scrollToResult === true;
     setIsAnalyzing(true);
     setError(null);
     setAnalysis(null);
@@ -458,6 +482,7 @@ export function TextAnalyzer() {
       setAnalysis(payload as TextAnalysis);
     } catch (caught: unknown) {
       if (sequence !== requestSequence.current) return;
+      scrollOnResultRef.current = false;
       setError(
         caught instanceof Error
           ? caught.message
@@ -472,13 +497,14 @@ export function TextAnalyzer() {
     event.preventDefault();
     if (!text.trim()) {
       requestSequence.current += 1;
+      scrollOnResultRef.current = false;
       setIsAnalyzing(false);
       setAnalysis(null);
       setError("Saisissez un texte à analyser.");
       textareaRef.current?.focus();
       return;
     }
-    void runAnalysis(text);
+    void runAnalysis(text, { scrollToResult: true });
   }
 
   function handleTextChange(value: string) {
@@ -486,6 +512,7 @@ export function TextAnalyzer() {
     setAnalysis(null);
     setError(null);
     setActiveWordId(null);
+    scrollOnResultRef.current = false;
     requestSequence.current += 1;
     setIsAnalyzing(false);
   }
@@ -647,8 +674,9 @@ export function TextAnalyzer() {
 
       {analysis ? (
         <section
+          ref={resultRef}
           aria-label="Résultat de l’analyse"
-          className="rounded-2xl border border-stone-200 bg-white shadow-sm dark:border-stone-800 dark:bg-stone-900"
+          className="scroll-mt-6 rounded-2xl border border-stone-200 bg-white shadow-sm dark:border-stone-800 dark:bg-stone-900"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-2xl border-b border-stone-200 bg-stone-100 px-4 py-3 dark:border-stone-700 dark:bg-stone-800 sm:px-6">
             <h2 className="text-sm font-semibold tracking-tight text-stone-900 dark:text-stone-100">

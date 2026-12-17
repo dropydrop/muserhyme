@@ -21,11 +21,9 @@ next-env.d.ts
 
 # données locales (ne pas commiter le TSV Lexique 3)
 /data/lexique.tsv
+
+# tests (restent en local, ne partent pas sur GitHub)
 tests/
+
+# fichiers système / raccourcis
 *.lnk
-<<<<<<< Updated upstream
-tests/rhyme-engine.test.ts
-/tests
-=======
->>>>>>> Stashed changes
-/tests

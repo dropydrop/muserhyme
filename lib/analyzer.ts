@@ -2,7 +2,7 @@ import { normalizeWord } from "./normalize";
 import { getRhymeKey, searchRhymes } from "./rhyme-engine";
 import type { DictionaryEntry } from "./types";
 
-export const RHYME_COLOR_COUNT = 6;
+export const RHYME_COLOR_COUNT = 10;
 export const RHYME_SUGGESTION_LIMIT = 12;
 export const PREFIX_SUGGESTION_LIMIT = 10;
 
