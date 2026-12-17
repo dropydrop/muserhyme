@@ -5,7 +5,6 @@ import { tokenizePhonemes } from "../lib/phonetics";
 import {
   formatNumber,
   formatSyllables,
-  groupRhymeMatches,
   sortRhymeMatchesBySelection,
 } from "../lib/presentation";
 import type { RhymeMode, RhymeSearchResult } from "../lib/rhyme-engine";
@@ -76,7 +75,6 @@ export function RhymeResultsList({ result }: { result: RhymeSearchResult }) {
     targetPhon,
     selectedIndices,
   );
-  const groupedResults = groupRhymeMatches(sortedMatches);
   const resultLabel = result.total > 1 ? "résultats" : "résultat";
 
   function togglePhoneme(index: number) {
@@ -93,7 +91,7 @@ export function RhymeResultsList({ result }: { result: RhymeSearchResult }) {
 
   return (
     <>
-      <div className="border-b border-stone-200 bg-stone-100/80 px-4 py-4 dark:border-stone-800 dark:bg-stone-800/50 sm:px-6">
+      <div className="border-b border-stone-300 bg-stone-200 px-4 py-4 dark:border-stone-600 dark:bg-stone-700 sm:px-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="break-words text-lg font-semibold tracking-tight text-stone-900 dark:text-stone-100">
@@ -133,25 +131,15 @@ export function RhymeResultsList({ result }: { result: RhymeSearchResult }) {
       </div>
 
       <ul className="divide-y divide-stone-100 dark:divide-stone-800">
-        {groupedResults.map(({ match, count, otherWords }) => (
+        {sortedMatches.map((match) => (
           <li
             key={`${match.phon}-${match.word}`}
             className="px-4 py-4 transition hover:bg-stone-50/70 dark:hover:bg-stone-800/50 sm:px-6"
           >
             <div className="min-w-0">
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <p className="break-words text-lg font-semibold tracking-tight text-stone-900 dark:text-stone-100">
-                  {match.word}
-                </p>
-                {count > 1 ? (
-                  <span
-                    title={`${count} graphies partagent cette prononciation`}
-                    className="inline-flex items-center rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium tabular-nums text-stone-600 dark:bg-stone-800 dark:text-stone-300"
-                  >
-                    ×{count}
-                  </span>
-                ) : null}
-              </div>
+              <p className="break-words text-lg font-semibold tracking-tight text-stone-900 dark:text-stone-100">
+                {match.word}
+              </p>
               <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
                 <span className="font-mono text-stone-600 dark:text-stone-400">
                   {renderPhonWithMatch(match.phon, match.matched, result.mode)}
@@ -161,14 +149,6 @@ export function RhymeResultsList({ result }: { result: RhymeSearchResult }) {
                 </span>
                 {formatSyllables(match.syllables)}
               </p>
-              {count > 1 ? (
-                <p
-                  className="mt-1 text-xs leading-5 text-stone-500 dark:text-stone-400"
-                  title={otherWords.join(", ")}
-                >
-                  Homonymes : {otherWords.join(", ")}
-                </p>
-              ) : null}
             </div>
           </li>
         ))}
