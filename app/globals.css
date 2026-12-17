@@ -30,3 +30,29 @@ body {
   background-color: var(--color-stone-100);
   color: var(--color-stone-950);
 }
+
+.device-assonance {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 2px;
+  text-decoration-color: #0f766e;
+  text-underline-offset: 3px;
+  text-decoration-skip-ink: none;
+}
+
+:root.dark .device-assonance {
+  text-decoration-color: #5eead4;
+}
+
+.device-alliteration {
+  text-decoration-line: underline;
+  text-decoration-style: double;
+  text-decoration-thickness: 4px;
+  text-decoration-color: #a21caf;
+  text-underline-offset: 7px;
+  text-decoration-skip-ink: none;
+}
+
+:root.dark .device-alliteration {
+  text-decoration-color: #f0abfc;
+}

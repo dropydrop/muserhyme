@@ -8,6 +8,9 @@ export const RHYME_SUGGESTION_LIMIT = 12;
 export const PREFIX_SUGGESTION_LIMIT = 10;
 export const LOCAL_RHYME_LINE_WINDOW = 4;
 export const SOUND_DEVICE_GROUP_LIMIT_PER_LINE = 2;
+export const ASSONANCE_GROUP_LIMIT_PER_LINE = SOUND_DEVICE_GROUP_LIMIT_PER_LINE;
+export const ALLITERATION_GROUP_LIMIT_PER_LINE = 3;
+export const SOUND_DEVICE_LINE_WINDOW = 2;
 export const WEAK_RHYME_KEYS: ReadonlySet<string> = new Set([
   "°",
   "e",
@@ -647,6 +650,13 @@ function isFunctionWord(word: string): boolean {
   return FUNCTION_WORDS.has(key);
 }
 
+function hasUsableSoundPhon(word: AnalyzedWord): boolean {
+  return (
+    word.phon !== null &&
+    (word.phonSource === "dictionary" || word.phonSource === "estimated")
+  );
+}
+
 function buildSoundDevices(
   words: readonly AnalyzedWord[],
   logicalLines: readonly number[],
@@ -655,31 +665,25 @@ function buildSoundDevices(
 ): SoundDeviceGroup[] {
   const devices: SoundDeviceGroup[] = [];
   const countsByTypeAndLine = new Map<string, number>();
-  const eligible = words.map((word, index) => ({
-    word,
-    index,
-    lineIndex: logicalLines[index] ?? 0,
-    vowels:
-      word.phonSource === "dictionary" && word.phon
-        ? getVowelPhonemes(word.phon)
-        : [],
-    consonants:
-      word.phonSource === "dictionary" && word.phon
-        ? getConsonantPhonemes(word.phon)
-        : [],
-    initialConsonant:
-      word.phonSource === "dictionary" && word.phon
-        ? getConsonantPhonemes(word.phon)[0] ?? null
-        : null,
-  }));
+  const eligible = words.map((word, index) => {
+    const usable = hasUsableSoundPhon(word);
+    const vowels = usable && word.phon ? getVowelPhonemes(word.phon) : [];
+    const consonants =
+      usable && word.phon ? getConsonantPhonemes(word.phon) : [];
+    return {
+      word,
+      index,
+      lineIndex: logicalLines[index] ?? 0,
+      assonanceVowels: vowels.filter((phoneme) => phoneme !== "°"),
+      attackConsonants: consonants.slice(0, 2),
+    };
+  });
 
   for (let left = 0; left < eligible.length; left += 1) {
     const a = eligible[left];
     if (
-      !a.word.known ||
-      a.word.phonSource !== "dictionary" ||
+      !hasUsableSoundPhon(a.word) ||
       a.word.rhymeKey === null ||
-      a.word.phon === null ||
       isFunctionWord(a.word.raw)
     ) {
       continue;
@@ -688,15 +692,15 @@ function buildSoundDevices(
     for (let right = left + 1; right < eligible.length; right += 1) {
       const b = eligible[right];
       if (
-        !b.word.known ||
-        b.word.phonSource !== "dictionary" ||
+        !hasUsableSoundPhon(b.word) ||
         b.word.rhymeKey === null ||
-        b.word.phon === null ||
         isFunctionWord(b.word.raw)
       ) {
         continue;
       }
-      if (Math.abs(b.lineIndex - a.lineIndex) > 1) continue;
+      if (Math.abs(b.lineIndex - a.lineIndex) > SOUND_DEVICE_LINE_WINDOW) {
+        continue;
+      }
       if (a.word.rhymeKey === b.word.rhymeKey) continue;
       if (
         a.word.groupId !== null &&
@@ -711,13 +715,14 @@ function buildSoundDevices(
 
       if (
         includeAssonances &&
-        a.vowels.length >= 2 &&
-        b.vowels.length >= 2 &&
-        longestCommonSubsequenceLength(a.vowels, b.vowels) >= 2
+        longestCommonSubsequenceLength(
+          a.assonanceVowels,
+          b.assonanceVowels,
+        ) >= 1
       ) {
         const countKey = `assonance:${anchorLine}`;
         const count = countsByTypeAndLine.get(countKey) ?? 0;
-        if (count < SOUND_DEVICE_GROUP_LIMIT_PER_LINE) {
+        if (count < ASSONANCE_GROUP_LIMIT_PER_LINE) {
           const group: SoundDeviceGroup = {
             id: devices.length,
             type: "assonance",
@@ -731,12 +736,15 @@ function buildSoundDevices(
 
       if (
         includeAlliterations &&
-        a.initialConsonant !== null &&
-        a.initialConsonant === b.initialConsonant
+        a.attackConsonants.some(
+          (consonant, index) =>
+            consonant !== undefined &&
+            consonant === b.attackConsonants[index],
+        )
       ) {
         const countKey = `alliteration:${anchorLine}`;
         const count = countsByTypeAndLine.get(countKey) ?? 0;
-        if (count < SOUND_DEVICE_GROUP_LIMIT_PER_LINE) {
+        if (count < ALLITERATION_GROUP_LIMIT_PER_LINE) {
           const group: SoundDeviceGroup = {
             id: devices.length,
             type: "alliteration",

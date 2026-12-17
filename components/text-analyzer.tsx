@@ -21,10 +21,8 @@ import type {
 import { normalizeWord } from "../lib/normalize";
 import { formatSyllables } from "../lib/presentation";
 
-const ASSONANCE_UNDERLINE_CLASS =
-  "underline decoration-dotted decoration-1 underline-offset-4 decoration-teal-700 dark:decoration-teal-300";
-const ALLITERATION_UNDERLINE_CLASS =
-  "underline decoration-double decoration-2 underline-offset-4 decoration-fuchsia-700 dark:decoration-fuchsia-300";
+const ASSONANCE_UNDERLINE_CLASS = "device-assonance";
+const ALLITERATION_UNDERLINE_CLASS = "device-alliteration";
 
 const GROUP_COLOR_CLASSES = [
   "bg-rose-200 text-rose-950 dark:bg-rose-500/40 dark:text-rose-50",
@@ -93,7 +91,7 @@ function renderWordWithDevices(
       <span className={ASSONANCE_UNDERLINE_CLASS}>{content}</span>
     );
     titles.push(
-      "Assonance : au moins deux voyelles communes dans le même ordre (clés de rime différentes).",
+      "Assonance : au moins une voyelle commune hors schwa, dans le même ordre (clés de rime différentes).",
     );
   }
   if (deviceTypes.has("alliteration")) {
@@ -101,10 +99,17 @@ function renderWordWithDevices(
       <span className={ALLITERATION_UNDERLINE_CLASS}>{content}</span>
     );
     titles.push(
-      "Allitération : même première consonne phonémique (clés de rime différentes).",
+      "Allitération : même consonne d’attaque ou même consonne suivante (clés de rime différentes).",
     );
   }
-  return <span title={titles.join(" ")}>{content}</span>;
+  return (
+    <span
+      title={titles.join(" ")}
+      data-sound-devices={Array.from(deviceTypes).join(" ")}
+    >
+      {content}
+    </span>
+  );
 }
 
 function getDeviceTypesByWordId(
@@ -998,26 +1003,27 @@ export function TextAnalyzer() {
 
           {showSoundDevices ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-stone-200 bg-stone-50 px-4 py-2 text-xs text-stone-600 dark:border-stone-700 dark:bg-stone-800/50 dark:text-stone-300 sm:px-6">
-              <span className="font-semibold text-stone-700 dark:text-stone-200">
-                Légende :
-              </span>
+              <p className="w-full font-medium text-stone-700 dark:text-stone-200">
+                Rime = fond coloré · Assonance = soulignement pointillé
+                turquoise · Allitération = double trait magenta
+              </p>
               <span className="inline-flex items-center gap-1.5">
                 <span
                   className={ASSONANCE_UNDERLINE_CLASS}
-                  title="Assonance : au moins deux voyelles communes dans le même ordre (clés de rime différentes)."
+                  title="Assonance : au moins une voyelle commune hors schwa, dans le même ordre (clés de rime différentes)."
                 >
                   Assonance
                 </span>
-                <span>— pointillés fins, ≥ 2 voyelles communes</span>
+                <span>— pointillés turquoise, ≥ 1 voyelle commune</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span
                   className={ALLITERATION_UNDERLINE_CLASS}
-                  title="Allitération : même première consonne phonémique (clés de rime différentes)."
+                  title="Allitération : même consonne d’attaque ou même consonne suivante (clés de rime différentes)."
                 >
                   Allitération
                 </span>
-                <span>— double trait 2 px, même consonne initiale</span>
+                <span>— double trait magenta, consonne d’attaque ou suivante</span>
               </span>
               {analysis.soundDevices.length === 0 ? (
                 <span>Aucune assonance ou allitération détectée.</span>
