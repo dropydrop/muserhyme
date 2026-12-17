@@ -1,14 +1,10 @@
-import type { RhymeGender, RhymeMatch, RhymeMode } from "./rhyme-engine";
+import { tokenizePhonemes } from "./phonetics";
+import type { RhymeMatch, RhymeMode } from "./rhyme-engine";
 
 export const RHYME_MODES: readonly RhymeMode[] = [
   "rimes",
   "assonances",
   "alliterations",
-];
-
-export const RHYME_GENDERS: readonly RhymeGender[] = [
-  "feminine",
-  "masculine",
 ];
 
 export const RHYME_MODE_LABELS: Record<RhymeMode, string> = {
@@ -17,9 +13,10 @@ export const RHYME_MODE_LABELS: Record<RhymeMode, string> = {
   alliterations: "Allitérations",
 };
 
-export const RHYME_GENDER_LABELS: Record<RhymeGender, string> = {
-  feminine: "Féminin",
-  masculine: "Masculin",
+export const RHYME_MODE_SHORT_HINTS: Record<RhymeMode, string> = {
+  rimes: "Mêmes sons finaux",
+  assonances: "Mêmes voyelles",
+  alliterations: "Mêmes consonnes",
 };
 
 export const RHYME_MODE_HINTS: Record<RhymeMode, string> = {
@@ -93,19 +90,79 @@ export function groupRhymeMatches(
   });
 }
 
+export function sortRhymeMatchesBySelection(
+  matches: readonly RhymeMatch[],
+  targetPhon: string,
+  selectedIndices: Iterable<number>,
+): RhymeMatch[] {
+  const targetPhonemes = tokenizePhonemes(targetPhon);
+  const selected = new Set<number>();
+  for (const index of selectedIndices) {
+    if (Number.isInteger(index) && index >= 0 && index < targetPhonemes.length) {
+      selected.add(index);
+    }
+  }
+  if (selected.size === 0) return [...matches];
+
+  const selectedSymbolCounts = new Map<string, number>();
+  for (const targetIndex of selected) {
+    const symbol = targetPhonemes[targetIndex];
+    selectedSymbolCounts.set(symbol, (selectedSymbolCounts.get(symbol) ?? 0) + 1);
+  }
+
+  const targetLength = targetPhonemes.length;
+  return matches
+    .map((match, order) => {
+      const candidatePhonemes = tokenizePhonemes(match.phon);
+      const candidateCounts = new Map<string, number>();
+      for (const symbol of candidatePhonemes) {
+        candidateCounts.set(symbol, (candidateCounts.get(symbol) ?? 0) + 1);
+      }
+
+      let present = 0;
+      for (const [symbol, required] of selectedSymbolCounts) {
+        present += Math.min(required, candidateCounts.get(symbol) ?? 0);
+      }
+
+      let correctPositions = 0;
+      for (const targetIndex of selected) {
+        const positionFromEnd = targetLength - targetIndex;
+        if (
+          candidatePhonemes.length >= positionFromEnd &&
+          candidatePhonemes[candidatePhonemes.length - positionFromEnd] ===
+            targetPhonemes[targetIndex]
+        ) {
+          correctPositions += 1;
+        }
+      }
+
+      return {
+        match,
+        order,
+        allPresent: present === selected.size ? 1 : 0,
+        correctPositions,
+        present,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.allPresent - a.allPresent ||
+        b.correctPositions - a.correctPositions ||
+        b.present - a.present ||
+        a.order - b.order,
+    )
+    .map((entry) => entry.match);
+}
+
 export function buildSearchUrl({
   query,
   mode,
   syllables = null,
-  gender = null,
-  classical = false,
   page = 1,
 }: {
   query: string;
   mode: RhymeMode;
   syllables?: number | null;
-  gender?: RhymeGender | null;
-  classical?: boolean;
   page?: number;
 }): string {
   const params = new URLSearchParams();
@@ -115,10 +172,6 @@ export function buildSearchUrl({
   if (mode === "rimes" && syllables !== null) {
     params.set("syllabes", String(syllables));
   }
-  if (gender !== null) {
-    params.set("genre", gender === "feminine" ? "feminin" : "masculin");
-  }
-  if (mode === "rimes" && classical) params.set("classique", "1");
   if (page > 1) params.set("page", String(page));
   const search = params.toString();
   return search ? `/?${search}` : "/";

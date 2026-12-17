@@ -1,22 +1,16 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type {
-  RhymeGender,
-  RhymeMatch,
-  RhymeMode,
-  RhymeSearchResult,
-} from "../lib/rhyme-engine";
+import type { RhymeMode, RhymeSearchResult } from "../lib/rhyme-engine";
 import {
   RHYME_MODE_HINTS,
   RHYME_MODE_LABELS,
   RHYME_MODES,
   buildSearchUrl,
-  formatFrequency,
   formatNumber,
   formatSyllables,
-  groupRhymeMatches,
 } from "../lib/presentation";
 import { Pagination } from "./pagination";
+import { RhymeResultsList } from "./rhyme-results-list";
 
 const SECONDARY_LINK_CLASS =
   "inline-flex h-10 items-center justify-center rounded-xl border border-stone-300 bg-white px-4 text-sm font-medium text-stone-700 shadow-sm transition hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400 focus-visible:ring-offset-2 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700 dark:focus-visible:ring-stone-500 dark:focus-visible:ring-offset-stone-900";
@@ -26,28 +20,6 @@ const EXAMPLES: ReadonlyArray<{ query: string; mode: RhymeMode }> = [
   { query: "café", mode: "assonances" },
   { query: "bonjour", mode: "alliterations" },
 ];
-
-function MatchDescription({ match, mode }: { match: RhymeMatch; mode: RhymeMode }) {
-  if (mode === "rimes") {
-    return (
-      <>
-        Rime <code className="rounded-md bg-stone-100 px-1.5 py-0.5 font-mono font-semibold text-stone-900 dark:bg-stone-800 dark:text-stone-100">{match.matched}</code>
-      </>
-    );
-  }
-  if (mode === "assonances") {
-    return (
-      <>
-        Voyelles communes <code className="rounded-md bg-stone-100 px-1.5 py-0.5 font-mono font-semibold text-stone-900 dark:bg-stone-800 dark:text-stone-100">{match.matched}</code>
-      </>
-    );
-  }
-  return (
-    <>
-      Consonnes communes <code className="rounded-md bg-stone-100 px-1.5 py-0.5 font-mono font-semibold text-stone-900 dark:bg-stone-800 dark:text-stone-100">{match.matched}</code>
-    </>
-  );
-}
 
 function StateShell({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -62,12 +34,10 @@ function AlternativeModeLinks({
   query,
   mode,
   syllables,
-  gender,
 }: {
   query: string;
   mode: RhymeMode;
   syllables: number | null;
-  gender: RhymeGender | null;
 }) {
   const alternatives = RHYME_MODES.filter((candidate) => candidate !== mode);
 
@@ -76,7 +46,7 @@ function AlternativeModeLinks({
       {alternatives.map((alternative) => (
         <Link
           key={alternative}
-          href={buildSearchUrl({ query, mode: alternative, syllables, gender })}
+          href={buildSearchUrl({ query, mode: alternative, syllables })}
           className={SECONDARY_LINK_CLASS}
         >
           Essayer le mode {RHYME_MODE_LABELS[alternative]}
@@ -195,7 +165,6 @@ export function ResultsPanel({ result }: { result: RhymeSearchResult | null }) {
             query={result.normalizedQuery}
             mode={result.mode}
             syllables={result.syllableFilter}
-            gender={result.gender}
           />
         </StateShell>
       </section>
@@ -230,8 +199,6 @@ export function ResultsPanel({ result }: { result: RhymeSearchResult | null }) {
                   query: result.normalizedQuery,
                   mode: result.mode,
                   syllables: null,
-                  gender: result.gender,
-                  classical: result.classical,
                 })}
                 className={SECONDARY_LINK_CLASS}
               >
@@ -242,7 +209,6 @@ export function ResultsPanel({ result }: { result: RhymeSearchResult | null }) {
               query={result.normalizedQuery}
               mode={result.mode}
               syllables={result.syllableFilter}
-              gender={result.gender}
             />
           </div>
         </StateShell>
@@ -257,7 +223,6 @@ export function ResultsPanel({ result }: { result: RhymeSearchResult | null }) {
       : result.syllableFilter === null
         ? "Toutes les syllabes"
         : `${formatSyllables(result.syllableFilter)} de la rime`;
-  const groupedResults = groupRhymeMatches(result.results);
 
   return (
     <section
@@ -265,80 +230,28 @@ export function ResultsPanel({ result }: { result: RhymeSearchResult | null }) {
       className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm dark:border-stone-800 dark:bg-stone-900"
     >
       <div className="border-b border-stone-200 px-4 py-4 dark:border-stone-800 sm:px-6">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-base font-semibold tracking-tight text-stone-900 dark:text-stone-100">
-            Résultats pour « {result.normalizedQuery} »
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center rounded-full bg-stone-900 px-2.5 py-1 text-xs font-medium text-white dark:bg-stone-100 dark:text-stone-900">
+              {RHYME_MODE_LABELS[result.mode]}
+            </span>
+            <span className="inline-flex items-center rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+              {filterLabel}
+            </span>
+          </div>
           <p className="text-sm text-stone-500 dark:text-stone-400">
             {formatNumber(result.total)} {resultLabel}
           </p>
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center rounded-full bg-stone-900 px-2.5 py-1 text-xs font-medium text-white dark:bg-stone-100 dark:text-stone-900">
-            {RHYME_MODE_LABELS[result.mode]}
-          </span>
-          <span className="inline-flex items-center rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-            {filterLabel}
-          </span>
-        </div>
       </div>
 
-      <ul className="divide-y divide-stone-100 dark:divide-stone-800">
-        {groupedResults.map(({ match, count, otherWords }) => (
-          <li
-            key={`${match.phon}-${match.word}`}
-            className="grid gap-2 px-4 py-4 transition hover:bg-stone-50/70 dark:hover:bg-stone-800/50 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6 sm:px-6"
-          >
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <p className="break-words text-lg font-semibold tracking-tight text-stone-900 dark:text-stone-100">
-                  {match.word}
-                </p>
-                {count > 1 ? (
-                  <span
-                    title={`${count} graphies partagent cette prononciation`}
-                    className="inline-flex items-center rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium tabular-nums text-stone-600 dark:bg-stone-800 dark:text-stone-300"
-                  >
-                    ×{count}
-                  </span>
-                ) : null}
-                <p className="text-sm text-stone-600 dark:text-stone-300">
-                  <MatchDescription match={match} mode={result.mode} />
-                </p>
-              </div>
-              <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
-                <span className="font-mono text-stone-600 dark:text-stone-400">{match.phon}</span>
-                <span aria-hidden="true" className="px-1.5">
-                  ·
-                </span>
-                {formatSyllables(match.syllables)}
-              </p>
-              {count > 1 ? (
-                <p
-                  className="mt-1 text-xs leading-5 text-stone-500 dark:text-stone-400"
-                  title={otherWords.join(", ")}
-                >
-                  Autres graphies : {otherWords.join(", ")}
-                </p>
-              ) : null}
-            </div>
-            <div className="text-left sm:text-right">
-              <p className="text-[0.6875rem] uppercase tracking-wide text-stone-400 dark:text-stone-400">Fréquence</p>
-              <p className="text-sm font-medium tabular-nums text-stone-700 dark:text-stone-200">
-                {formatFrequency(match.frequency)}
-              </p>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <RhymeResultsList key={result.normalizedQuery} result={result} />
 
       {result.totalPages > 1 ? (
         <Pagination
           query={result.normalizedQuery}
           mode={result.mode}
           syllables={result.syllableFilter}
-          gender={result.gender}
-          classical={result.classical}
           page={result.page}
           totalPages={result.totalPages}
         />

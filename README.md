@@ -62,8 +62,8 @@ npm start
 
 L’interface est une page unique rendue côté serveur : formulaire de recherche (client), résultats et statistiques (serveur).
 
-- **Recherche** : un mot, un type de rime (`Rimes`, `Assonances`, `Allitérations`), un genre de rime facultatif (`Tous`, `Féminin`, `Masculin`) disponible dans tous les modes et, uniquement pour `Rimes`, un filtre facultatif de 1 à 5 syllabes ainsi qu’une option « Rimes classiques » (alternance masculin/féminin, prioritaire sur le filtre de genre). Changer une option relance la recherche si un mot est déjà saisi ; les options non applicables au mode courant sont désactivées.
-- **Résultats** : 50 résultats par page, triés par proximité phonétique puis fréquence. Chaque ligne affiche le mot, la correspondance, la transcription Lexique 3, le nombre de syllabes totales et la fréquence. Une pagination conserve la requête, le mode et le filtre. À l’affichage, les graphies d’une même page qui partagent exactement le même `phon` sont regroupées sous un représentant (mot le plus court, puis le plus fréquent en cas d’égalité), avec un compteur `×N` et la liste des autres graphies ; le total et la pagination restent ceux du moteur.
+- **Recherche** : un mot, un type de rime (`Rimes` — « Mêmes sons finaux », `Assonances` — « Mêmes voyelles », `Allitérations` — « Mêmes consonnes ») et, uniquement pour `Rimes`, un filtre facultatif de 1 à 5 syllabes. Les définitions techniques complètes des modes sont disponibles dans l’infobulle de chaque mode et dans l’encart permanent de l’interface. Changer une option relance la recherche si un mot est déjà saisi ; les options non applicables au mode courant sont désactivées.
+- **Résultats** : 50 résultats par page, triés par proximité phonétique puis fréquence. La ligne du mot cible affiche le mot saisi, sa transcription `phon` et chaque phonème sous forme de bouton cliquable (multi-sélection, sans bouton d’effacement). Dès qu’au moins un phonème est sélectionné, la page courante est réordonnée sans filtrage ni changement du total ou de la pagination : d’abord les candidats contenant tous les phonèmes sélectionnés, puis ceux qui les placent à la même position depuis la fin (dernier phonème = position 1), puis le plus de phonèmes à la bonne position, puis le plus de phonèmes sélectionnés présents, puis l’ordre normal du moteur. La sélection est locale à la session et se réinitialise quand le mot cible change. Chaque ligne affiche le mot, la correspondance, la transcription Lexique 3, le nombre de syllabes totales et la fréquence. Une pagination conserve la requête, le mode et le filtre. À l’affichage, les graphies d’une même page qui partagent exactement le même `phon` sont regroupées sous un représentant (mot le plus court, puis le plus fréquent en cas d’égalité), avec un compteur `×N` et la liste des autres graphies ; le total et la pagination restent ceux du moteur.
 - **Statistiques** : nombre de graphies distinctes, de clés de rime distinctes (bloc depuis la dernière voyelle non-schwa jusqu’à la fin), de voyelles distinctes et de consonnes distinctes (les semi-voyelles ne sont comptées ni dans les voyelles ni dans les consonnes).
 - **Source** : la page indique `Lexique 3` ou `démo`. En mode démo, un bandeau signale que les résultats sont limités.
 - **États** : premier chargement, `phonetics_unavailable` (mot absent du dictionnaire pour un mode phonétique, aucune transcription n’est inventée), `no_key` (pas d’écho exploitable : aucune voyelle non-schwa en `Rimes`, aucune voyelle en `Assonances`, aucune consonne en `Allitérations`), aucun résultat et erreur de chargement.
@@ -79,8 +79,6 @@ La recherche est partageable et actualisable via l'URL :
 - `mot` : mot recherché ;
 - `mode` : `rimes` (valeur par défaut), `assonances` ou `alliterations` ;
 - `syllabes` : entier de 1 à 5, uniquement pris en compte avec `mode=rimes` ;
-- `genre` : `feminin` ou `masculin` (omis pour « Tous »), actif dans tous les modes ;
-- `classique` : `1` pour activer les rimes classiques par alternance masculin/féminin (omis si désactivé), uniquement pris en compte avec `mode=rimes` ; prioritaire sur `genre` ;
 - `page` : numéro de page à partir de 1 (une page hors limites est ramenée à la dernière page disponible par le moteur).
 
 Exemple : `/?mot=amour&mode=rimes&syllabes=1&page=1`.
@@ -130,25 +128,20 @@ Le moteur est dans `lib/rhyme-engine.ts`. Il est indépendant de React et ne fai
 ### Conventions
 
 - **Convention B (approximation documentée, `Rimes`)** : le noyau tonique est la dernière voyelle non-schwa de `phon`. L’accent réel n’est pas détecté ; les verbes en `-er` et quelques mots savants sont des limites connues, non traitées par une règle d’accent inventée.
-- **Schwa `°`** : en `Rimes`, le `°` final est traité comme une voyelle de rime féminine et compte dans le bloc rimant ; un mot dont la seule voyelle est `°` a pour clé `°`. En `Assonances`, toutes les voyelles du `phon` participent à la séquence, `°` compris.
+- **Schwa `°`** : en `Rimes`, le `°` final fait partie du bloc rimant et compte comme une voyelle de rime ; un mot dont la seule voyelle est `°` a pour clé `°`. En `Assonances`, toutes les voyelles du `phon` participent à la séquence, `°` compris.
 - **Nasales** : `@`, `5`, `§`, `1` sont des voyelles atomiques dans la notation du projet ; aucune décomposition en voyelle + nasale n’est effectuée.
 - **Semi-voyelles** : `j`, `8`, `w` ne sont ni voyelles ni consonnes. Elles ne comptent pas comme syllabe de rime et ne participent ni aux séquences de voyelles ni à celles de consonnes.
 
 ### Modes
 
-- **`Rimes`** : « Sons finaux identiques, de la dernière voyelle accentuée à la fin du mot ». Clé = bloc rimant, de la dernière voyelle non-schwa jusqu’à la fin du mot, coda comprise. Exemples : `amour` → `uR`, `soleil` → `Ej`, `blanche` → `@S°`, `table` → `abl`.
-- **`Assonances`** : « Au moins une voyelle du mot cible, dans le même ordre ». Écho vocalique riche : un candidat est retenu s’il partage au moins `N = 1` voyelle avec la séquence complète des voyelles du mot cible, dans le même ordre (sous-séquence, pas nécessairement contiguë). Exemple : `amour` (`a`, `u`) et `jour` (`u`) partagent `u` ; `amours` partage `a`, `u`. `matched` contient une plus longue sous-séquence commune.
-- **`Allitérations`** : « Au moins une consonne du mot cible, dans le même ordre ». Écho consonantique riche : un candidat est retenu s’il partage au moins `N = 1` consonne avec la séquence complète des consonnes du mot cible, dans le même ordre (sous-séquence). Toutes les consonnes du mot comptent, pas seulement l’initiale : `bonjour` (`b`, `Z`, `R`) et `jour` (`Z`, `R`) partagent `ZR`. Une initiale vocalique n’est pas disqualifiante si le mot contient une consonne ; `no_key` seulement si la séquence de consonnes est vide.
+- **`Rimes`** (sous-titre « Mêmes sons finaux ») : « Sons finaux identiques, de la dernière voyelle accentuée à la fin du mot ». Clé = bloc rimant, de la dernière voyelle non-schwa jusqu’à la fin du mot, coda comprise. Exemples : `amour` → `uR`, `soleil` → `Ej`, `blanche` → `@S°`, `table` → `abl`.
+- **`Assonances`** (sous-titre « Mêmes voyelles ») : « Au moins une voyelle du mot cible, dans le même ordre ». Écho vocalique riche : un candidat est retenu s’il partage au moins `N = 1` voyelle avec la séquence complète des voyelles du mot cible, dans le même ordre (sous-séquence, pas nécessairement contiguë). Exemple : `amour` (`a`, `u`) et `jour` (`u`) partagent `u` ; `amours` partage `a`, `u`. `matched` contient une plus longue sous-séquence commune.
+- **`Allitérations`** (sous-titre « Mêmes consonnes ») : « Au moins une consonne du mot cible, dans le même ordre ». Écho consonantique riche : un candidat est retenu s’il partage au moins `N = 1` consonne avec la séquence complète des consonnes du mot cible, dans le même ordre (sous-séquence). Toutes les consonnes du mot comptent, pas seulement l’initiale : `bonjour` (`b`, `Z`, `R`) et `jour` (`Z`, `R`) partagent `ZR`. Une initiale vocalique n’est pas disqualifiante si le mot contient une consonne ; `no_key` seulement si la séquence de consonnes est vide.
 - **Seuil `N`** : fixé à `1` dans ce MVP, non réglable par l’utilisateur.
 
 ### Filtre de syllabes
 
 Actif uniquement en `Rimes`. Il compare `rhymeSyllables`, c’est-à-dire le nombre de voyelles du bloc rimant seulement (y compris `°` final), jamais le nombre total `syllables` du mot. Exemple : `toujours` (`tuZuR`, 2 syllabes totales, 1 syllabe de rime) passe le filtre `syllabes=1` pour `amour`. Le filtre est désactivé en `Assonances` et `Allitérations`.
-
-### Genre et rimes classiques
-
-- **Genre** (`getRhymeGender`) : une rime est féminine lorsque le dernier phonème de `phon` est le schwa `°`, masculine sinon ; un `phon` vide renvoie `null`. C’est une approximation de la graphie (e muet final `e`, `es`, `ent` silencieux) : Lexique 3 est incohérent sur la présence du `°` (cf. `table` vs `probable`). Le filtre `gender` s’applique aux candidats dans les trois modes ; le mot cible n’est pas filtré (il est déjà exclu des résultats).
-- **Rimes classiques** (`classical`) : actif uniquement en `Rimes`. En mode classique, la clé de rime ignore le `°` final pour permettre l’alternance masculin/féminin, puis seuls les candidats de genre opposé à celui du mot cible sont retenus. Exemple : `blanche` (`bl@S°`, féminin) compare la clé `@S` et retient des candidats masculins comme `dimanche` (`dim@S`) ou `blanches` (`bl@S`). `amour` (`amuR`, masculin) cherche des candidats féminins en `uR°` ; aucun mot féminin de cette terminaison n’existe dans Lexique 3, donc cette recherche donne 0 résultat, ce qui est le comportement attendu. Si `gender` et `classical` sont tous deux actifs, `classical` prime et le filtre de genre est ignoré. Si le mot cible n’a pas de genre (`phon` vide), `classical` est ignoré. Les règles classiques complémentaires (rime normande, liaison supposée, consonne d’appui) ne sont pas couvertes.
 
 ### Variantes, tri et pagination
 
@@ -162,6 +155,7 @@ Actif uniquement en `Rimes`. Il compare `rhymeSyllables`, c’est-à-dire le nom
 - Sont supprimés : plafond des dérivés directs, statut dérivé, diversification par famille de fréquence, `adjustedRichness` et `effectiveFrequency`. La fréquence ne passe jamais devant la proximité phonétique.
 - Le mode `Lettres` est supprimé : le dictionnaire de rimes est phonétique.
 - Pagination : 50 résultats par page par défaut ; une page hors limites est ramenée à la dernière page disponible.
+- Tri par sélection de phonèmes : la ligne cible expose `targetPhon`, découpé en boutons cliquables (un par phonème). Sans sélection, l’ordre normal du moteur est conservé. Avec une ou plusieurs sélections, les résultats de la page courante sont réordonnés de façon stable : présence de tous les phonèmes sélectionnés, nombre de phonèmes sélectionnés à la même position depuis la fin, nombre de phonèmes sélectionnés présents, puis ordre normal. Aucun résultat n’est supprimé et le total, les pages et le regroupement d’affichage restent inchangés.
 - Regroupement d’affichage : sur une même page, les graphies partageant exactement le même `phon` sont affichées sous un représentant (mot le plus court, puis le plus fréquent) avec `×N` et la liste des autres graphies. Le total et la pagination restent ceux du moteur.
 
 ### États renvoyés
@@ -175,10 +169,9 @@ Actif uniquement en `Rimes`. Il compare `rhymeSyllables`, c’est-à-dire le nom
 
 ### Limites
 
-- `table` (`tabl`) et `probable` (`pRobabl°`) ne riment pas ensemble en `Rimes` par défaut dans les données actuelles, car Lexique 3 marque le `°` de façon incohérente pour le e muet ; en mode classique, la comparaison sans `°` final les rapproche.
+- `table` (`tabl`) et `probable` (`pRobabl°`) ne riment pas ensemble en `Rimes` dans les données actuelles, car Lexique 3 marque le `°` de façon incohérente pour le e muet.
 - Avec `N = 1`, `Assonances` et `Allitérations` sont très larges (plusieurs milliers de résultats) et les formes fléchies de même fréquence peuvent occuper les premiers rangs ; le regroupement d’affichage en atténue l’impression.
-- Les variantes régionales et les règles classiques complémentaires (rime normande, liaison supposée, consonne d’appui) ne sont pas couvertes dans ce MVP.
-- Le genre des rimes repose uniquement sur le `°` final de Lexique 3 (approximation, cf. `table` et `probable`) ; les rimes classiques comparent la clé sans `°` final et imposent le genre opposé. `blanc` (`bl@`) ne partage pas la clé `@S` de `blanche` (`bl@S°`) et n’apparaît donc pas dans cette recherche.
+- Les variantes régionales et les règles prosodiques avancées (rime normande, liaison supposée, consonne d’appui) ne sont pas couvertes dans ce MVP.
 - Aucun enrichissement du schéma JSON n’est nécessaire : les clés, séquences et le compte de syllabes de rime sont dérivés de `phon` au runtime.
 
 ## Structure

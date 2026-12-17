@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { RhymeGender, RhymeMode } from "../lib/rhyme-engine";
+import type { RhymeMode } from "../lib/rhyme-engine";
 import { buildSearchUrl } from "../lib/presentation";
 
 type PageItem = number | "left-ellipsis" | "right-ellipsis";
@@ -30,8 +30,6 @@ interface PaginationProps {
   query: string;
   mode: RhymeMode;
   syllables: number | null;
-  gender: RhymeGender | null;
-  classical: boolean;
   page: number;
   totalPages: number;
 }
@@ -40,12 +38,10 @@ export function Pagination({
   query,
   mode,
   syllables,
-  gender,
-  classical,
   page,
   totalPages,
 }: PaginationProps) {
-  const base = { query, mode, syllables, gender, classical };
+  const base = { query, mode, syllables };
 
   return (
     <nav
