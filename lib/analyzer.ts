@@ -200,11 +200,20 @@ export interface RhymeGroup {
   wordIds: string[];
 }
 
+export interface SoundDeviceHighlight {
+  wordId: string;
+  start: number;
+  end: number;
+  phoneme: string;
+}
+
 export interface SoundDeviceGroup {
   id: number;
   type: SoundDeviceType;
   lineIndex: number;
   wordIds: string[];
+  matchedPhonemes: string[];
+  highlights: SoundDeviceHighlight[];
 }
 
 export interface TextAnalysis {
@@ -344,22 +353,63 @@ export function isWeakRhymeKey(rhymeKey: string | null): boolean {
   return rhymeKey !== null && WEAK_RHYME_KEYS.has(rhymeKey);
 }
 
+interface MappedG2PText {
+  letters: string;
+  spans: Array<{ start: number; end: number }>;
+}
+
+function getMappedG2PText(word: string): MappedG2PText {
+  const lower = normalizeWord(word);
+  let letters = "";
+  const spans: Array<{ start: number; end: number }> = [];
+  for (let index = 0; index < lower.length; index += 1) {
+    const character = lower[index];
+    let mapped: string;
+    if (character === "œ") mapped = "oe";
+    else if (character === "æ") mapped = "ae";
+    else if (character === "ç") mapped = "s";
+    else if (character === "é") mapped = "E";
+    else {
+      mapped = character
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+    }
+    for (const output of Array.from(mapped)) {
+      if (/^[a-zE]$/.test(output)) {
+        letters += output;
+        spans.push({ start: index, end: index + 1 });
+      }
+    }
+  }
+  return { letters, spans };
+}
+
 function normalizeForG2P(word: string): string {
-  return foldLigatures(normalizeWord(word))
-    .replace(/ç/g, "s")
-    .replace(/é/g, "E")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-zE]/g, "");
+  return getMappedG2PText(word).letters;
 }
 
 function isG2PVowelLetter(character: string | undefined): boolean {
   return character !== undefined && G2P_VOWEL_LETTERS.has(character);
 }
 
-function scanG2P(letters: string, virtualNextVowel = false): string {
-  let result = "";
+interface G2PUnit {
+  phonemes: string;
+  start: number;
+  end: number;
+}
+
+function scanG2PAligned(
+  letters: string,
+  virtualNextVowel = false,
+): G2PUnit[] {
+  const units: G2PUnit[] = [];
   const length = letters.length;
+
+  function add(phonemes: string, start: number, end: number): void {
+    if (phonemes.length > 0) {
+      units.push({ phonemes, start, end });
+    }
+  }
 
   function nasalBlocked(index: number, width: number, nasalLetter: string): boolean {
     const next = letters[index + width];
@@ -372,22 +422,22 @@ function scanG2P(letters: string, virtualNextVowel = false): string {
     const rest = letters.slice(index);
 
     if (rest.startsWith("oeil")) {
-      result += "9j";
+      add("9j", index, index + 4);
       index += 4;
       continue;
     }
     if (rest.startsWith("oeu")) {
-      result += "2";
+      add("2", index, index + 3);
       index += 3;
       continue;
     }
     if (rest.startsWith("eau")) {
-      result += "o";
+      add("o", index, index + 3);
       index += 3;
       continue;
     }
     if (rest.startsWith("oin")) {
-      result += "w1";
+      add("w1", index, index + 3);
       index += 3;
       continue;
     }
@@ -395,7 +445,7 @@ function scanG2P(letters: string, virtualNextVowel = false): string {
       (rest.startsWith("ain") || rest.startsWith("ein")) &&
       !nasalBlocked(index, 3, "n")
     ) {
-      result += "1";
+      add("1", index, index + 3);
       index += 3;
       continue;
     }
@@ -406,7 +456,7 @@ function scanG2P(letters: string, virtualNextVowel = false): string {
         rest.startsWith("em")) &&
       !nasalBlocked(index, 2, rest[1])
     ) {
-      result += "@";
+      add("@", index, index + 2);
       index += 2;
       continue;
     }
@@ -414,7 +464,7 @@ function scanG2P(letters: string, virtualNextVowel = false): string {
       (rest.startsWith("on") || rest.startsWith("om")) &&
       !nasalBlocked(index, 2, rest[1])
     ) {
-      result += "§";
+      add("§", index, index + 2);
       index += 2;
       continue;
     }
@@ -425,37 +475,37 @@ function scanG2P(letters: string, virtualNextVowel = false): string {
         rest.startsWith("um")) &&
       !nasalBlocked(index, 2, rest[1])
     ) {
-      result += "1";
+      add("1", index, index + 2);
       index += 2;
       continue;
     }
     if (rest.startsWith("ien")) {
-      result += "j1";
+      add("j1", index, index + 3);
       index += 3;
       continue;
     }
     if (rest.startsWith("ch")) {
-      result += "S";
+      add("S", index, index + 2);
       index += 2;
       continue;
     }
     if (rest.startsWith("ph")) {
-      result += "f";
+      add("f", index, index + 2);
       index += 2;
       continue;
     }
     if (rest.startsWith("th")) {
-      result += "t";
+      add("t", index, index + 2);
       index += 2;
       continue;
     }
     if (rest.startsWith("gn")) {
-      result += "N";
+      add("N", index, index + 2);
       index += 2;
       continue;
     }
     if (rest.startsWith("qu")) {
-      result += "k";
+      add("k", index, index + 2);
       index += 2;
       continue;
     }
@@ -463,55 +513,58 @@ function scanG2P(letters: string, virtualNextVowel = false): string {
       rest.startsWith("gu") &&
       isG2PVowelLetter(letters[index + 2])
     ) {
-      result += "g";
+      add("g", index, index + 2);
       index += 2;
       continue;
     }
     if (rest.startsWith("ill")) {
       const previous = letters[index - 1];
-      result +=
-        previous !== undefined && !isG2PVowelLetter(previous) ? "ij" : "j";
+      add(
+        previous !== undefined && !isG2PVowelLetter(previous) ? "ij" : "j",
+        index,
+        index + 3,
+      );
       index += 3;
       continue;
     }
     if (rest.startsWith("tion")) {
-      result += "sj§";
+      add("sj§", index, index + 4);
       index += 4;
       continue;
     }
     if (rest.startsWith("ou")) {
-      result += "u";
+      add("u", index, index + 2);
       index += 2;
       continue;
     }
     if (rest.startsWith("oi")) {
-      result += "wa";
+      add("wa", index, index + 2);
       index += 2;
       continue;
     }
     if (rest.startsWith("au")) {
-      result += "o";
+      add("o", index, index + 2);
       index += 2;
       continue;
     }
     if (rest.startsWith("eu") || rest.startsWith("oe")) {
-      result += "2";
+      add("2", index, index + 2);
       index += 2;
       continue;
     }
     if (rest.startsWith("ai") || rest.startsWith("ei")) {
-      result += "E";
+      add("E", index, index + 2);
       index += 2;
       continue;
     }
     if (rest.startsWith("ui")) {
-      result += "8i";
+      add("8i", index, index + 2);
       index += 2;
       continue;
     }
 
     if (character === "E") {
-      result += "e";
+      add("e", index, index + 1);
       index += 1;
       continue;
     }
@@ -519,18 +572,23 @@ function scanG2P(letters: string, virtualNextVowel = false): string {
     if (isG2PVowelLetter(character)) {
       if (character === "e" && index === length - 1) {
         if (length <= 2) {
-          result += "°";
-        } else if (!virtualNextVowel && length <= 3 && !/[aeiouy]/i.test(letters.slice(0, -1))) {
-          result += "°";
+          add("°", index, index + 1);
+        } else if (
+          !virtualNextVowel &&
+          length <= 3 &&
+          !/[aeiouy]/i.test(letters.slice(0, -1))
+        ) {
+          add("°", index, index + 1);
         }
         index += 1;
         continue;
       }
-      if (character === "a") result += "a";
-      else if (character === "e") result += "e";
-      else if (character === "i" || character === "y") result += "i";
-      else if (character === "o") result += "o";
-      else if (character === "u") result += "y";
+      if (character === "a") add("a", index, index + 1);
+      else if (character === "e") add("e", index, index + 1);
+      else if (character === "i" || character === "y") {
+        add("i", index, index + 1);
+      } else if (character === "o") add("o", index, index + 1);
+      else if (character === "u") add("y", index, index + 1);
       index += 1;
       continue;
     }
@@ -542,56 +600,72 @@ function scanG2P(letters: string, virtualNextVowel = false): string {
     const effectiveNext = isDouble ? letters[index + 2] : nextCharacter;
 
     if (character === "c") {
-      result +=
+      add(
         effectiveNext === "e" ||
-        effectiveNext === "i" ||
-        effectiveNext === "y" ||
-        (index === length - 1 && virtualNextVowel)
+          effectiveNext === "i" ||
+          effectiveNext === "y" ||
+          (index === length - 1 && virtualNextVowel)
           ? "s"
-          : "k";
+          : "k",
+        index,
+        index + 1,
+      );
     } else if (character === "g") {
-      result +=
+      add(
         effectiveNext === "e" ||
-        effectiveNext === "i" ||
-        effectiveNext === "y" ||
-        (index === length - 1 && virtualNextVowel)
+          effectiveNext === "i" ||
+          effectiveNext === "y" ||
+          (index === length - 1 && virtualNextVowel)
           ? "Z"
-          : "g";
-    } else if (character === "b") result += "b";
-    else if (character === "d") result += "d";
-    else if (character === "f") result += "f";
-    else if (character === "h") result += "";
-    else if (character === "j") result += "Z";
-    else if (character === "k") result += "k";
-    else if (character === "l") result += "l";
-    else if (character === "m") result += "m";
-    else if (character === "n") result += "n";
-    else if (character === "p") result += "p";
-    else if (character === "q") result += "k";
-    else if (character === "r") result += "R";
+          : "g",
+        index,
+        index + 1,
+      );
+    } else if (character === "b") add("b", index, index + step);
+    else if (character === "d") add("d", index, index + step);
+    else if (character === "f") add("f", index, index + step);
+    else if (character === "j") add("Z", index, index + step);
+    else if (character === "k") add("k", index, index + step);
+    else if (character === "l") add("l", index, index + step);
+    else if (character === "m") add("m", index, index + step);
+    else if (character === "n") add("n", index, index + step);
+    else if (character === "p") add("p", index, index + step);
+    else if (character === "q") add("k", index, index + step);
+    else if (character === "r") add("R", index, index + step);
     else if (character === "s") {
       const previous = letters[index - 1];
       const betweenVowels =
         isG2PVowelLetter(previous) &&
         (isG2PVowelLetter(effectiveNext) ||
           (index === length - 1 && virtualNextVowel));
-      result += !isDouble && betweenVowels ? "z" : "s";
-    } else if (character === "t") result += "t";
-    else if (character === "v") result += "v";
-    else if (character === "w") result += "w";
-    else if (character === "x") result += "ks";
-    else if (character === "z") result += "z";
+      add(
+        !isDouble && betweenVowels ? "z" : "s",
+        index,
+        index + step,
+      );
+    } else if (character === "t") add("t", index, index + step);
+    else if (character === "v") add("v", index, index + step);
+    else if (character === "w") add("w", index, index + step);
+    else if (character === "x") add("ks", index, index + step);
+    else if (character === "z") add("z", index, index + step);
     index += step;
   }
 
-  if (
-    result.length > 0 &&
-    !Array.from(result).some((phoneme) => G2P_VOWEL_PHONEMES.has(phoneme)) &&
-    letters.endsWith("e")
-  ) {
-    result += "°";
+  const hasVowel = units.some((unit) =>
+    Array.from(unit.phonemes).some((phoneme) =>
+      G2P_VOWEL_PHONEMES.has(phoneme),
+    ),
+  );
+  if (units.length > 0 && !hasVowel && letters.endsWith("e")) {
+    add("°", length - 1, length);
   }
-  return result;
+  return units;
+}
+
+function scanG2P(letters: string, virtualNextVowel = false): string {
+  return scanG2PAligned(letters, virtualNextVowel)
+    .map((unit) => unit.phonemes)
+    .join("");
 }
 
 export function estimatePhon(word: string): string {
@@ -616,33 +690,181 @@ export function estimatePronunciation(word: string): string {
   return estimatePhon(word);
 }
 
-function getVowelPhonemes(phon: string): string[] {
-  return tokenizePhonemes(phon).filter(
-    (phoneme) => getPhonemeClass(phoneme) === "vowel",
-  );
+interface PhonemeRange {
+  start: number;
+  end: number;
 }
 
-function getConsonantPhonemes(phon: string): string[] {
-  return tokenizePhonemes(phon).filter(
-    (phoneme) => getPhonemeClass(phoneme) === "consonant",
-  );
+interface EstimatedPhonemeUnit extends PhonemeRange {
+  phoneme: string;
 }
 
-function longestCommonSubsequenceLength(a: readonly string[], b: readonly string[]): number {
-  const previous = new Array<number>(b.length + 1).fill(0);
-  for (let i = 1; i <= a.length; i += 1) {
-    let diagonal = 0;
-    for (let j = 1; j <= b.length; j += 1) {
-      const saved = previous[j];
-      if (a[i - 1] === b[j - 1]) {
-        previous[j] = diagonal + 1;
-      } else {
-        previous[j] = Math.max(previous[j], previous[j - 1]);
-      }
-      diagonal = saved;
+interface SoundDeviceScan {
+  phonemes: string[];
+  ranges: PhonemeRange[];
+  vowelPhonemeIndices: number[];
+  consonantPhonemeIndices: number[];
+}
+
+function getEstimatedPhonemeUnits(word: string): EstimatedPhonemeUnit[] {
+  const mapped = getMappedG2PText(word);
+  const letters = mapped.letters;
+  if (letters.length === 0) return [];
+
+  let g2pUnits: G2PUnit[];
+  if (letters.length >= 4 && letters.endsWith("er")) {
+    g2pUnits = [
+      ...scanG2PAligned(letters.slice(0, -2), true),
+      { phonemes: "e", start: letters.length - 2, end: letters.length },
+    ];
+  } else if (letters.length >= 3 && letters.endsWith("ez")) {
+    g2pUnits = [
+      ...scanG2PAligned(letters.slice(0, -2), true),
+      { phonemes: "e", start: letters.length - 2, end: letters.length },
+    ];
+  } else {
+    const stripped = letters.replace(/[stdxzgp]+$/, "");
+    g2pUnits = scanG2PAligned(stripped.length > 0 ? stripped : letters);
+  }
+
+  const units: EstimatedPhonemeUnit[] = [];
+  for (const unit of g2pUnits) {
+    const start = mapped.spans[unit.start]?.start ?? 0;
+    const end =
+      mapped.spans[Math.max(unit.start, unit.end - 1)]?.end ?? word.length;
+    for (const phoneme of tokenizePhonemes(unit.phonemes)) {
+      units.push({ phoneme, start, end });
     }
   }
-  return previous[b.length];
+  return units;
+}
+
+function longestCommonSubsequencePairs(
+  a: readonly string[],
+  b: readonly string[],
+): Array<[number, number]> {
+  const dp = Array.from({ length: a.length + 1 }, () =>
+    new Array<number>(b.length + 1).fill(0),
+  );
+  for (let i = 1; i <= a.length; i += 1) {
+    for (let j = 1; j <= b.length; j += 1) {
+      dp[i][j] =
+        a[i - 1] === b[j - 1]
+          ? dp[i - 1][j - 1] + 1
+          : Math.max(dp[i - 1][j], dp[i][j - 1]);
+    }
+  }
+  const pairs: Array<[number, number]> = [];
+  let i = a.length;
+  let j = b.length;
+  while (i > 0 && j > 0) {
+    if (a[i - 1] === b[j - 1]) {
+      pairs.push([i - 1, j - 1]);
+      i -= 1;
+      j -= 1;
+    } else if (dp[i - 1][j] >= dp[i][j - 1]) {
+      i -= 1;
+    } else {
+      j -= 1;
+    }
+  }
+  return pairs.reverse();
+}
+
+function alignPhonemeRanges(word: string, phon: string): PhonemeRange[] {
+  const actual = tokenizePhonemes(phon);
+  if (actual.length === 0) return [];
+  const estimated = getEstimatedPhonemeUnits(word);
+  if (estimated.length === 0) {
+    return actual.map(() => ({ start: 0, end: word.length }));
+  }
+  const estimatedPhonemes = estimated.map((unit) => unit.phoneme);
+  if (
+    actual.length === estimatedPhonemes.length &&
+    actual.every((phoneme, index) => phoneme === estimatedPhonemes[index])
+  ) {
+    return estimated.map((unit) => ({ start: unit.start, end: unit.end }));
+  }
+
+  const pairs = longestCommonSubsequencePairs(actual, estimatedPhonemes);
+  const assigned = new Array<number | null>(actual.length).fill(null);
+  for (const [actualIndex, estimatedIndex] of pairs) {
+    assigned[actualIndex] = estimatedIndex;
+  }
+
+  for (let actualIndex = 0; actualIndex < actual.length; actualIndex += 1) {
+    if (assigned[actualIndex] !== null) continue;
+    let previousPair: [number, number] | null = null;
+    let nextPair: [number, number] | null = null;
+    for (const pair of pairs) {
+      if (pair[0] < actualIndex) previousPair = pair;
+      if (pair[0] > actualIndex) {
+        nextPair = pair;
+        break;
+      }
+    }
+    let target: number;
+    if (previousPair && nextPair) {
+      target = Math.round(
+        previousPair[1] +
+          ((nextPair[1] - previousPair[1]) *
+            (actualIndex - previousPair[0])) /
+            (nextPair[0] - previousPair[0]),
+      );
+    } else if (previousPair) {
+      target = previousPair[1] + (actualIndex - previousPair[0]);
+    } else if (nextPair) {
+      target = nextPair[1] - (nextPair[0] - actualIndex);
+    } else {
+      target = Math.round(
+        (actualIndex * (estimated.length - 1)) /
+          Math.max(1, actual.length - 1),
+      );
+    }
+    target = Math.max(0, Math.min(estimated.length - 1, target));
+    const wantedClass = getPhonemeClass(actual[actualIndex]);
+    let bestIndex = target;
+    let bestScore = Number.POSITIVE_INFINITY;
+    for (let candidate = 0; candidate < estimated.length; candidate += 1) {
+      const candidateUnit = estimated[candidate];
+      const classPenalty =
+        getPhonemeClass(candidateUnit.phoneme) === wantedClass ? 0 : 100;
+      const valueBonus =
+        candidateUnit.phoneme === actual[actualIndex] ? -20 : 0;
+      const score =
+        Math.abs(candidate - target) + classPenalty + valueBonus;
+      if (score < bestScore) {
+        bestScore = score;
+        bestIndex = candidate;
+      }
+    }
+    assigned[actualIndex] = bestIndex;
+  }
+
+  const wordLength = word.length;
+  return assigned.map((estimatedIndex) => {
+    const unit = estimated[estimatedIndex ?? 0];
+    const start = Math.max(0, Math.min(wordLength, unit.start));
+    const end = Math.max(start, Math.min(wordLength, unit.end));
+    return { start, end };
+  });
+}
+
+function getSoundDeviceScan(word: AnalyzedWord): SoundDeviceScan | null {
+  if (!hasUsableSoundPhon(word) || !word.phon) return null;
+  const phonemes = tokenizePhonemes(word.phon);
+  const ranges = alignPhonemeRanges(word.raw, word.phon);
+  const vowelPhonemeIndices: number[] = [];
+  const consonantPhonemeIndices: number[] = [];
+  phonemes.forEach((phoneme, index) => {
+    const phonemeClass = getPhonemeClass(phoneme);
+    if (phonemeClass === "vowel" && phoneme !== "°") {
+      vowelPhonemeIndices.push(index);
+    } else if (phonemeClass === "consonant") {
+      consonantPhonemeIndices.push(index);
+    }
+  });
+  return { phonemes, ranges, vowelPhonemeIndices, consonantPhonemeIndices };
 }
 
 function isFunctionWord(word: string): boolean {
@@ -665,37 +887,24 @@ function buildSoundDevices(
 ): SoundDeviceGroup[] {
   const devices: SoundDeviceGroup[] = [];
   const countsByTypeAndLine = new Map<string, number>();
-  const eligible = words.map((word, index) => {
-    const usable = hasUsableSoundPhon(word);
-    const vowels = usable && word.phon ? getVowelPhonemes(word.phon) : [];
-    const consonants =
-      usable && word.phon ? getConsonantPhonemes(word.phon) : [];
-    return {
-      word,
-      index,
-      lineIndex: logicalLines[index] ?? 0,
-      assonanceVowels: vowels.filter((phoneme) => phoneme !== "°"),
-      attackConsonants: consonants.slice(0, 2),
-    };
-  });
+  const eligible = words.map((word, index) => ({
+    word,
+    index,
+    lineIndex: logicalLines[index] ?? 0,
+    scan: getSoundDeviceScan(word),
+  }));
 
   for (let left = 0; left < eligible.length; left += 1) {
     const a = eligible[left];
-    if (
-      !hasUsableSoundPhon(a.word) ||
-      a.word.rhymeKey === null ||
-      isFunctionWord(a.word.raw)
-    ) {
+    const aScan = a.scan;
+    if (!aScan || a.word.rhymeKey === null || isFunctionWord(a.word.raw)) {
       continue;
     }
 
     for (let right = left + 1; right < eligible.length; right += 1) {
       const b = eligible[right];
-      if (
-        !hasUsableSoundPhon(b.word) ||
-        b.word.rhymeKey === null ||
-        isFunctionWord(b.word.raw)
-      ) {
+      const bScan = b.scan;
+      if (!bScan || b.word.rhymeKey === null || isFunctionWord(b.word.raw)) {
         continue;
       }
       if (Math.abs(b.lineIndex - a.lineIndex) > SOUND_DEVICE_LINE_WINDOW) {
@@ -713,46 +922,113 @@ function buildSoundDevices(
       const anchorLine = Math.min(a.lineIndex, b.lineIndex);
       const wordIds = [a.word.id, b.word.id];
 
-      if (
-        includeAssonances &&
-        longestCommonSubsequenceLength(
-          a.assonanceVowels,
-          b.assonanceVowels,
-        ) >= 1
-      ) {
-        const countKey = `assonance:${anchorLine}`;
-        const count = countsByTypeAndLine.get(countKey) ?? 0;
-        if (count < ASSONANCE_GROUP_LIMIT_PER_LINE) {
-          const group: SoundDeviceGroup = {
-            id: devices.length,
-            type: "assonance",
-            lineIndex: anchorLine,
-            wordIds,
-          };
-          devices.push(group);
-          countsByTypeAndLine.set(countKey, count + 1);
+      if (includeAssonances) {
+        const aVowelSequence = aScan.vowelPhonemeIndices.map(
+          (phonemeIndex) => aScan.phonemes[phonemeIndex],
+        );
+        const bVowelSequence = bScan.vowelPhonemeIndices.map(
+          (phonemeIndex) => bScan.phonemes[phonemeIndex],
+        );
+        const vowelPairs = longestCommonSubsequencePairs(
+          aVowelSequence,
+          bVowelSequence,
+        );
+        if (vowelPairs.length >= 1) {
+          const countKey = `assonance:${anchorLine}`;
+          const count = countsByTypeAndLine.get(countKey) ?? 0;
+          if (count < ASSONANCE_GROUP_LIMIT_PER_LINE) {
+            const matchedPhonemes = vowelPairs.map(
+              ([aVowelIndex]) => aVowelSequence[aVowelIndex],
+            );
+            const highlights: SoundDeviceHighlight[] = [];
+            for (const [aVowelIndex, bVowelIndex] of vowelPairs) {
+              const aPhonemeIndex = aScan.vowelPhonemeIndices[aVowelIndex];
+              const bPhonemeIndex = bScan.vowelPhonemeIndices[bVowelIndex];
+              const aRange = aScan.ranges[aPhonemeIndex];
+              const bRange = bScan.ranges[bPhonemeIndex];
+              if (aRange) {
+                highlights.push({
+                  wordId: a.word.id,
+                  start: aRange.start,
+                  end: aRange.end,
+                  phoneme: aScan.phonemes[aPhonemeIndex],
+                });
+              }
+              if (bRange) {
+                highlights.push({
+                  wordId: b.word.id,
+                  start: bRange.start,
+                  end: bRange.end,
+                  phoneme: bScan.phonemes[bPhonemeIndex],
+                });
+              }
+            }
+            const group: SoundDeviceGroup = {
+              id: devices.length,
+              type: "assonance",
+              lineIndex: anchorLine,
+              wordIds,
+              matchedPhonemes,
+              highlights,
+            };
+            devices.push(group);
+            countsByTypeAndLine.set(countKey, count + 1);
+          }
         }
       }
 
-      if (
-        includeAlliterations &&
-        a.attackConsonants.some(
-          (consonant, index) =>
-            consonant !== undefined &&
-            consonant === b.attackConsonants[index],
-        )
-      ) {
-        const countKey = `alliteration:${anchorLine}`;
-        const count = countsByTypeAndLine.get(countKey) ?? 0;
-        if (count < ALLITERATION_GROUP_LIMIT_PER_LINE) {
-          const group: SoundDeviceGroup = {
-            id: devices.length,
-            type: "alliteration",
-            lineIndex: anchorLine,
-            wordIds,
-          };
-          devices.push(group);
-          countsByTypeAndLine.set(countKey, count + 1);
+      if (includeAlliterations) {
+        const matchedConsonants: Array<{
+          phoneme: string;
+          aRange: PhonemeRange;
+          bRange: PhonemeRange;
+        }> = [];
+        for (let rank = 0; rank < 2; rank += 1) {
+          const aPhonemeIndex = aScan.consonantPhonemeIndices[rank];
+          const bPhonemeIndex = bScan.consonantPhonemeIndices[rank];
+          if (aPhonemeIndex === undefined || bPhonemeIndex === undefined) {
+            continue;
+          }
+          const phoneme = aScan.phonemes[aPhonemeIndex];
+          if (phoneme !== bScan.phonemes[bPhonemeIndex]) continue;
+          const aRange = aScan.ranges[aPhonemeIndex];
+          const bRange = bScan.ranges[bPhonemeIndex];
+          if (aRange && bRange) {
+            matchedConsonants.push({ phoneme, aRange, bRange });
+          }
+        }
+        if (matchedConsonants.length > 0) {
+          const countKey = `alliteration:${anchorLine}`;
+          const count = countsByTypeAndLine.get(countKey) ?? 0;
+          if (count < ALLITERATION_GROUP_LIMIT_PER_LINE) {
+            const highlights: SoundDeviceHighlight[] = [];
+            for (const match of matchedConsonants) {
+              highlights.push({
+                wordId: a.word.id,
+                start: match.aRange.start,
+                end: match.aRange.end,
+                phoneme: match.phoneme,
+              });
+              highlights.push({
+                wordId: b.word.id,
+                start: match.bRange.start,
+                end: match.bRange.end,
+                phoneme: match.phoneme,
+              });
+            }
+            const group: SoundDeviceGroup = {
+              id: devices.length,
+              type: "alliteration",
+              lineIndex: anchorLine,
+              wordIds,
+              matchedPhonemes: Array.from(
+                new Set(matchedConsonants.map((match) => match.phoneme)),
+              ),
+              highlights,
+            };
+            devices.push(group);
+            countsByTypeAndLine.set(countKey, count + 1);
+          }
         }
       }
     }

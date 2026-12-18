@@ -23,6 +23,10 @@ import { formatSyllables } from "../lib/presentation";
 
 const ASSONANCE_UNDERLINE_CLASS = "device-assonance";
 const ALLITERATION_UNDERLINE_CLASS = "device-alliteration";
+const ASSONANCE_DEVICE_TITLE =
+  "Assonance : voyelle commune hors schwa, dans le même ordre (clés de rime différentes).";
+const ALLITERATION_DEVICE_TITLE =
+  "Allitération : même consonne d’attaque ou même consonne suivante (clés de rime différentes).";
 
 const GROUP_COLOR_CLASSES = [
   "bg-rose-200 text-rose-950 dark:bg-rose-500/40 dark:text-rose-50",
@@ -52,78 +56,212 @@ function formatSyllablesWithUnknown(
   return `${formatSyllables(syllables)}${unknownCount > 0 ? " + ?" : ""}`;
 }
 
-function renderWordContent(word: AnalyzedWord): ReactNode {
+interface WordDeviceHighlight {
+  type: SoundDeviceType;
+  start: number;
+  end: number;
+  phoneme: string;
+}
+
+interface DeviceRange {
+  start: number;
+  end: number;
+}
+
+interface WordSoundDeviceInfo {
+  groupId: number;
+  type: SoundDeviceType;
+  partnerWords: string[];
+  matchedPhonemes: string[];
+}
+
+function mergeDeviceRanges(
+  highlights: readonly WordDeviceHighlight[],
+  type: SoundDeviceType,
+  wordLength: number,
+): DeviceRange[] {
+  const ranges = highlights
+    .filter((highlight) => highlight.type === type)
+    .map((highlight) => ({
+      start: Math.max(0, Math.min(wordLength, highlight.start)),
+      end: Math.max(0, Math.min(wordLength, highlight.end)),
+    }))
+    .filter((range) => range.end > range.start)
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+  const merged: DeviceRange[] = [];
+  for (const range of ranges) {
+    const previous = merged[merged.length - 1];
+    if (previous && range.start <= previous.end) {
+      previous.end = Math.max(previous.end, range.end);
+    } else {
+      merged.push({ ...range });
+    }
+  }
+  return merged;
+}
+
+function renderDeviceSlice(
+  raw: string,
+  sliceStart: number,
+  sliceEnd: number,
+  assonanceRanges: readonly DeviceRange[],
+  alliterationRanges: readonly DeviceRange[],
+): ReactNode {
+  if (sliceEnd <= sliceStart) return null;
+
+  const boundaries = new Set<number>([sliceStart, sliceEnd]);
+  for (const range of [...assonanceRanges, ...alliterationRanges]) {
+    const start = Math.max(sliceStart, range.start);
+    const end = Math.min(sliceEnd, range.end);
+    if (end > start) {
+      boundaries.add(start);
+      boundaries.add(end);
+    }
+  }
+  const points = Array.from(boundaries).sort((a, b) => a - b);
+
+  return points.slice(0, -1).map((point, index) => {
+    const next = points[index + 1];
+    const hasAssonance = assonanceRanges.some(
+      (range) => range.start <= point && range.end >= next,
+    );
+    const hasAlliteration = alliterationRanges.some(
+      (range) => range.start <= point && range.end >= next,
+    );
+    let content: ReactNode = raw.slice(point, next);
+    if (hasAlliteration) {
+      content = (
+        <span
+          className={ALLITERATION_UNDERLINE_CLASS}
+          title={ALLITERATION_DEVICE_TITLE}
+        >
+          {content}
+        </span>
+      );
+    }
+    if (hasAssonance) {
+      content = (
+        <span
+          className={ASSONANCE_UNDERLINE_CLASS}
+          title={ASSONANCE_DEVICE_TITLE}
+        >
+          {content}
+        </span>
+      );
+    }
+    return <Fragment key={`${point}-${next}`}>{content}</Fragment>;
+  });
+}
+
+function renderWordWithDevices(
+  word: AnalyzedWord,
+  highlights: readonly WordDeviceHighlight[] | undefined,
+): ReactNode {
+  const raw = word.raw;
+  const wordLength = raw.length;
+  const assonanceRanges = mergeDeviceRanges(
+    highlights ?? [],
+    "assonance",
+    wordLength,
+  );
+  const alliterationRanges = mergeDeviceRanges(
+    highlights ?? [],
+    "alliteration",
+    wordLength,
+  );
+
+  const highlightStart = word.highlightStart;
+  const highlightEnd = word.highlightEnd;
+  const colorIndex = word.colorIndex;
   if (
-    word.highlightStart === null ||
-    word.highlightEnd === null ||
-    word.colorIndex === null
+    highlightStart === null ||
+    highlightEnd === null ||
+    colorIndex === null
   ) {
-    return word.raw;
+    return renderDeviceSlice(
+      raw,
+      0,
+      wordLength,
+      assonanceRanges,
+      alliterationRanges,
+    );
   }
 
-  const start = Math.max(0, Math.min(word.raw.length, word.highlightStart - word.start));
-  if (start >= word.raw.length) return word.raw;
-
+  const rhymeStart = Math.max(
+    0,
+    Math.min(wordLength, highlightStart - word.start),
+  );
   const colorClass =
-    GROUP_COLOR_CLASSES[word.colorIndex % GROUP_COLOR_CLASSES.length];
+    GROUP_COLOR_CLASSES[colorIndex % GROUP_COLOR_CLASSES.length];
   return (
     <>
-      {word.raw.slice(0, start)}
+      {renderDeviceSlice(
+        raw,
+        0,
+        rhymeStart,
+        assonanceRanges,
+        alliterationRanges,
+      )}
       <mark className={`rounded-sm px-0.5 ${colorClass}`}>
-        {word.raw.slice(start)}
+        {renderDeviceSlice(
+          raw,
+          rhymeStart,
+          wordLength,
+          assonanceRanges,
+          alliterationRanges,
+        )}
       </mark>
     </>
   );
 }
 
-function renderWordWithDevices(
-  word: AnalyzedWord,
-  deviceTypes: ReadonlySet<SoundDeviceType> | undefined,
-): ReactNode {
-  if (!deviceTypes || deviceTypes.size === 0) {
-    return renderWordContent(word);
-  }
-
-  let content: ReactNode = renderWordContent(word);
-  const titles: string[] = [];
-  if (deviceTypes.has("assonance")) {
-    content = (
-      <span className={ASSONANCE_UNDERLINE_CLASS}>{content}</span>
-    );
-    titles.push(
-      "Assonance : au moins une voyelle commune hors schwa, dans le même ordre (clés de rime différentes).",
-    );
-  }
-  if (deviceTypes.has("alliteration")) {
-    content = (
-      <span className={ALLITERATION_UNDERLINE_CLASS}>{content}</span>
-    );
-    titles.push(
-      "Allitération : même consonne d’attaque ou même consonne suivante (clés de rime différentes).",
-    );
-  }
-  return (
-    <span
-      title={titles.join(" ")}
-      data-sound-devices={Array.from(deviceTypes).join(" ")}
-    >
-      {content}
-    </span>
-  );
-}
-
-function getDeviceTypesByWordId(
+function getDeviceHighlightsByWordId(
   analysis: TextAnalysis | null,
-): Map<string, Set<SoundDeviceType>> {
-  const map = new Map<string, Set<SoundDeviceType>>();
+): Map<string, WordDeviceHighlight[]> {
+  const map = new Map<string, WordDeviceHighlight[]>();
   if (!analysis) return map;
   for (const group of analysis.soundDevices) {
-    for (const wordId of group.wordIds) {
-      const types = map.get(wordId);
-      if (types) {
-        types.add(group.type);
+    for (const highlight of group.highlights) {
+      const entry: WordDeviceHighlight = {
+        type: group.type,
+        start: highlight.start,
+        end: highlight.end,
+        phoneme: highlight.phoneme,
+      };
+      const existing = map.get(highlight.wordId);
+      if (existing) {
+        existing.push(entry);
       } else {
-        map.set(wordId, new Set([group.type]));
+        map.set(highlight.wordId, [entry]);
+      }
+    }
+  }
+  return map;
+}
+
+function getSoundDeviceInfosByWordId(
+  analysis: TextAnalysis | null,
+): Map<string, WordSoundDeviceInfo[]> {
+  const map = new Map<string, WordSoundDeviceInfo[]>();
+  if (!analysis) return map;
+  const wordById = new Map(analysis.words.map((word) => [word.id, word]));
+  for (const group of analysis.soundDevices) {
+    for (const wordId of group.wordIds) {
+      const partnerWords = group.wordIds
+        .filter((partnerId) => partnerId !== wordId)
+        .map((partnerId) => wordById.get(partnerId)?.raw)
+        .filter((raw): raw is string => typeof raw === "string");
+      const info: WordSoundDeviceInfo = {
+        groupId: group.id,
+        type: group.type,
+        partnerWords,
+        matchedPhonemes: group.matchedPhonemes,
+      };
+      const existing = map.get(wordId);
+      if (existing) {
+        existing.push(info);
+      } else {
+        map.set(wordId, [info]);
       }
     }
   }
@@ -134,6 +272,8 @@ interface WordMenuProps {
   word: AnalyzedWord;
   menuRef: RefObject<HTMLDivElement | null>;
   leftOffset: number;
+  soundDevicesEnabled: boolean;
+  soundDevices: readonly WordSoundDeviceInfo[];
   onReplace: (replacement: string) => void;
   onEstimate: (replacement: string) => void;
   onCancelEstimate: () => void;
@@ -144,6 +284,8 @@ function WordMenu({
   word,
   menuRef,
   leftOffset,
+  soundDevicesEnabled,
+  soundDevices,
   onReplace,
   onEstimate,
   onCancelEstimate,
@@ -381,6 +523,51 @@ function WordMenu({
               estimez explicitement sa prononciation.
             </p>
           )}
+          {soundDevicesEnabled ? (
+            <div className="mt-2 space-y-1 rounded-lg border border-stone-200 bg-stone-50 p-2 text-xs text-stone-600 dark:border-stone-700 dark:bg-stone-800/70 dark:text-stone-300">
+              {soundDevices.length === 0 ? (
+                <p>Aucune assonance ou allitération détectée pour ce mot.</p>
+              ) : (
+                soundDevices.map((device, index) => (
+                  <p key={`${device.groupId}-${device.type}-${index}`}>
+                    <span
+                      className={
+                        device.type === "assonance"
+                          ? "font-semibold text-teal-700 dark:text-teal-300"
+                          : "font-semibold text-rose-700 dark:text-rose-300"
+                      }
+                    >
+                      {device.type === "assonance"
+                        ? "Assonance"
+                        : "Allitération"}
+                    </span>
+                    {device.partnerWords.length > 0 ? (
+                      <>
+                        {" "}
+                        avec{" "}
+                        <span className="font-medium text-stone-800 dark:text-stone-100">
+                          « {device.partnerWords.join(" », « ")} »
+                        </span>
+                      </>
+                    ) : null}
+                    {device.matchedPhonemes.length > 0 ? (
+                      <>
+                        {" "}
+                        —{" "}
+                        {device.type === "assonance"
+                          ? "voyelle(s) commune(s)"
+                          : "consonne(s) commune(s)"}{" "}
+                        :{" "}
+                        <code className="font-mono text-stone-800 dark:text-stone-100">
+                          {device.matchedPhonemes.join(", ")}
+                        </code>
+                      </>
+                    ) : null}
+                  </p>
+                ))
+              )}
+            </div>
+          ) : null}
         </div>
         <button
           type="button"
@@ -813,7 +1000,8 @@ export function TextAnalyzer() {
     void runAnalysis(nextText, { estimatedWords: nextEstimatedWords });
   }
 
-  const deviceTypesByWordId = getDeviceTypesByWordId(analysis);
+  const deviceHighlightsByWordId = getDeviceHighlightsByWordId(analysis);
+  const soundDeviceInfosByWordId = getSoundDeviceInfosByWordId(analysis);
   const renderedText: ReactNode[] = [];
   if (analysis) {
     let cursor = 0;
@@ -843,7 +1031,7 @@ export function TextAnalyzer() {
           >
             {renderWordWithDevices(
               word,
-              deviceTypesByWordId.get(word.id),
+              deviceHighlightsByWordId.get(word.id),
             )}
             {word.phonSource === "estimated" ? (
               <>
@@ -877,6 +1065,8 @@ export function TextAnalyzer() {
               word={word}
               menuRef={menuRef}
               leftOffset={menuLeftOffset}
+              soundDevicesEnabled={showSoundDevices}
+              soundDevices={soundDeviceInfosByWordId.get(word.id) ?? []}
               onReplace={handleReplace}
               onEstimate={handleEstimate}
               onCancelEstimate={handleCancelEstimate}
@@ -1004,13 +1194,14 @@ export function TextAnalyzer() {
           {showSoundDevices ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-stone-200 bg-stone-50 px-4 py-2 text-xs text-stone-600 dark:border-stone-700 dark:bg-stone-800/50 dark:text-stone-300 sm:px-6">
               <p className="w-full font-medium text-stone-700 dark:text-stone-200">
-                Rime = fond coloré · Assonance = soulignement pointillé
-                turquoise · Allitération = double trait magenta
+                Rime = fond coloré · Assonance = pointillés turquoise sur les
+                voyelles concernées · Allitération = barre rose sous les
+                consonnes concernées
               </p>
               <span className="inline-flex items-center gap-1.5">
                 <span
                   className={ASSONANCE_UNDERLINE_CLASS}
-                  title="Assonance : au moins une voyelle commune hors schwa, dans le même ordre (clés de rime différentes)."
+                  title={ASSONANCE_DEVICE_TITLE}
                 >
                   Assonance
                 </span>
@@ -1019,11 +1210,11 @@ export function TextAnalyzer() {
               <span className="inline-flex items-center gap-1.5">
                 <span
                   className={ALLITERATION_UNDERLINE_CLASS}
-                  title="Allitération : même consonne d’attaque ou même consonne suivante (clés de rime différentes)."
+                  title={ALLITERATION_DEVICE_TITLE}
                 >
                   Allitération
                 </span>
-                <span>— double trait magenta, consonne d’attaque ou suivante</span>
+                <span>— barre rose, consonne d’attaque ou suivante</span>
               </span>
               {analysis.soundDevices.length === 0 ? (
                 <span>Aucune assonance ou allitération détectée.</span>
