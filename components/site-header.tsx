@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-export type SiteSection = "dictionnaire" | "analyseur";
+export type SiteSection = "dictionnaire" | "analyseur" | "freestyle";
 
 const NAV_ITEMS: ReadonlyArray<{
   key: SiteSection;
@@ -9,6 +9,7 @@ const NAV_ITEMS: ReadonlyArray<{
 }> = [
   { key: "dictionnaire", href: "/", label: "Dictionnaire" },
   { key: "analyseur", href: "/analyseur", label: "Analyseur" },
+  { key: "freestyle", href: "/freestyle", label: "Freestyle" },
 ];
 
 export function SiteHeader({

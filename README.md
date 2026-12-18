@@ -2,7 +2,7 @@
 
 Dictionnaire de rimes français construit avec Next.js (App Router), TypeScript et Tailwind CSS.
 
-Le projet est en **phase 4** : le dictionnaire (`/`) et l’analyseur de textes (`/analyseur`) sont en place et s’appuient sur les fondations, les données et le moteur de rimes (`lib/rhyme-engine.ts`) testés en phases 1 et 2.
+L’application comprend le dictionnaire (`/`), l’analyseur de textes (`/analyseur`) et le mode freestyle (`/freestyle`), en s’appuyant sur les fondations, les données et le moteur de rimes (`lib/rhyme-engine.ts`).
 
 ## Prérequis
 
@@ -58,10 +58,11 @@ npm start
 - Mot absent en mode phonétique : message `phonetics_unavailable` pour `Rimes`, `Assonances` et `Allitérations`.
 - Source affichée : `Lexique 3` en fonctionnement normal (et non `démo`).
 - Onglet `Analyseur` : coller un texte, cliquer sur `Analyser`, vérifier le surlignage des rimes, les syllabes par ligne et le total, puis ouvrir le menu d’un mot et remplacer un mot par une suggestion.
+- Onglet `Freestyle` : vérifier le mot courant, sa phonétique et sa clé, le mot suivant, l’historique (avec le mot préchargé grisé tant qu’il n’est pas utilisé), la barre de progression, le chronomètre `mm:ss`, le bouton `Suivant` (et la barre espace), puis attendre dix secondes pour voir Mot 1 → Mot 2 → nouvelle paire.
 
 ## Interface
 
-L’interface comprend deux pages rendues côté serveur, reliées par une navigation partagée en haut : **Dictionnaire** (`/`) et **Analyseur** (`/analyseur`). La page dictionnaire reste un formulaire de recherche (client), des résultats et des statistiques (serveur).
+L’interface comprend trois pages rendues côté serveur, reliées par une navigation partagée en haut : **Dictionnaire** (`/`), **Analyseur** (`/analyseur`) et **Freestyle** (`/freestyle`). La page dictionnaire reste un formulaire de recherche (client), des résultats et des statistiques (serveur).
 
 - **Recherche** : un mot, un type de rime (`Rimes` — « Mêmes sons finaux », `Assonances` — « Mêmes voyelles », `Allitérations` — « Mêmes consonnes ») et, uniquement pour `Rimes`, un filtre facultatif de 1 à 5 syllabes. Les définitions techniques complètes des modes sont disponibles dans l’infobulle de chaque mode et dans l’encart permanent de l’interface. Changer une option relance la recherche si un mot est déjà saisi ; les options non applicables au mode courant sont désactivées.
 - **Résultats** : 50 résultats par page, triés par proximité phonétique puis fréquence. L’en-tête affiche uniquement le mot saisi avec chaque phonème sous forme de bouton cliquable (multi-sélection, sans bouton d’effacement) et, à droite, le nombre de résultats. Dès qu’au moins un phonème est sélectionné, la page courante est réordonnée sans filtrage ni changement du total ou de la pagination : d’abord les candidats contenant tous les phonèmes sélectionnés, puis ceux qui les placent à la même position depuis la fin (dernier phonème = position 1), puis le plus de phonèmes à la bonne position, puis le plus de phonèmes sélectionnés présents, puis l’ordre normal du moteur. La sélection est locale à la session et se réinitialise quand le mot cible change. Chaque ligne affiche le mot, puis sa transcription Lexique 3 avec les phonèmes correspondants en gras, suivie du nombre de syllabes totales ; la fréquence n’est jamais affichée. Une pagination conserve la requête, le mode et le filtre. Chaque mot — y compris les homophones partageant exactement le même `phon` — reste sur sa propre ligne, sans regroupement ni compteur, afin de pouvoir être trié individuellement via les boutons de phonèmes ; le total et la pagination restent ceux du moteur.
@@ -99,6 +100,17 @@ La recherche est partageable et actualisable via l'URL :
 - `page` : numéro de page à partir de 1 (une page hors limites est ramenée à la dernière page disponible par le moteur).
 
 Exemple : `/?mot=amour&mode=rimes&syllabes=1&page=1`.
+
+## Freestyle
+
+La page `/freestyle` affiche un mot courant en grand avec sa transcription phonétique et sa clé de rime, son mot suivant (avec les mêmes informations), une barre de progression du changement automatique, un chronomètre global `mm:ss`, un bouton `Suivant` (raccourci barre espace) et les 10 derniers mots tirés. Le chronomètre démarre au premier mot et ne repart pas à zéro lors des changements ou des skips ; il repart à zéro au rechargement de la page.
+
+- **Tirage par paires** : Mot 1 est tiré aléatoirement parmi les candidats filtrés. Mot 2 est tiré dans la même famille de rimes (même clé) que Mot 1, en excluant Mot 1 lui-même. Si la famille est vide, un mot indépendant est tiré et renvoyé comme non rimant (`rhymes: false`, `fallback: true`). La paire suivante repart d’un nouveau Mot 1 : aucune chaîne entre les paires.
+- **Filtres serveur** : `frequency >= 5` (`freqlemfilms2`), `syllables` de 1 à 4 (`nbsyll`), `word.length <= 12` (`ortho`), mots-outils exclus (liste de l’analyseur complétée des formes élidées et mots-outils courants), transcription du dictionnaire uniquement (aucune estimation G2P) et clé de rime non vide. Le dictionnaire global et l’analyseur restent inchangés. Les candidats filtrés sont mis en cache par dictionnaire chargé.
+- **Changement automatique** : toutes les 10 secondes (`FREESTYLE_INTERVAL_MS = 10_000`), le mot courant devient Mot 2 dans la même paire, puis le Mot 1 suivant d’une nouvelle paire, etc. Le mot suivant est préchargé afin d’être affiché avec sa phonétique et sa clé ; la barre se remplit sur 10 secondes.
+- **Skip** : le bouton `Suivant` ou la barre espace abandonne la paire courante, marque le mot courant et le cas échéant le mot préchargé non utilisé comme passés dans l’historique, puis tire une nouvelle paire complète (nouveau Mot 1 puis son Mot 2). Le timer de changement repart à zéro. Un seul comportement pour tous les skips.
+- **Historique** : les 10 derniers mots tirés, dans l’ordre chronologique. Le mot suivant préchargé y entre dès qu’il est affiché, avec un style discret (pointillés, grisé, italique) tant qu’il n’est pas utilisé ; les mots skippés sont barrés et atténués. Aucune statistique ni score.
+- **API** : `POST /api/freestyle/next` reçoit `{ "context": "first" }` pour un Mot 1 ou `{ "context": "second", "firstWord": "amour" }` pour un Mot 2. La réponse JSON contient `context`, `word` (`word`, `phon`, `rhymeKey`), `rhymesWith`, `rhymes` et `fallback`. Le dictionnaire est lu uniquement côté serveur et n’est jamais envoyé au client. Les erreurs de corps ou de contexte renvoient `400`.
 
 ## Données
 
@@ -193,9 +205,9 @@ Actif uniquement en `Rimes`. Il compare `rhymeSyllables`, c’est-à-dire le nom
 
 ## Structure
 
-- `app/` : pages (`/` et `/analyseur`), layout, styles, routes API (`/api/analyze` et `/api/suggest`), chargement et gestion d'erreur Next.js
-- `components/` : navigation partagée, formulaire de recherche, résultats, pagination, statistiques et analyseur de texte
-- `lib/` : types, normalisation, phonétique, chargement du dictionnaire, statistiques, présentation, moteur de rimes et logique de l’analyseur
+- `app/` : pages (`/`, `/analyseur` et `/freestyle`), layout, styles, routes API (`/api/analyze`, `/api/suggest` et `/api/freestyle/next`), chargement et gestion d'erreur Next.js
+- `components/` : navigation partagée, formulaire de recherche, résultats, pagination, statistiques, analyseur de texte et client freestyle
+- `lib/` : types, normalisation, phonétique, chargement du dictionnaire, statistiques, présentation, moteur de rimes, logique de l’analyseur et logique freestyle (tirages et session)
 - `scripts/` : génération du dictionnaire
 - `tests/` : tests unitaires
 - `data/` : données de démonstration et fichiers générés
