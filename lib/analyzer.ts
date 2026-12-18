@@ -7,9 +7,10 @@ export const RHYME_COLOR_COUNT = 10;
 export const RHYME_SUGGESTION_LIMIT = 12;
 export const PREFIX_SUGGESTION_LIMIT = 10;
 export const LOCAL_RHYME_LINE_WINDOW = 4;
-export const SOUND_DEVICE_GROUP_LIMIT_PER_LINE = 2;
-export const ASSONANCE_GROUP_LIMIT_PER_LINE = SOUND_DEVICE_GROUP_LIMIT_PER_LINE;
-export const ALLITERATION_GROUP_LIMIT_PER_LINE = 3;
+export const SOUND_DEVICE_WORD_LIMIT_PER_TYPE = 2;
+export const SOUND_DEVICE_GROUP_LIMIT_PER_LINE = SOUND_DEVICE_WORD_LIMIT_PER_TYPE;
+export const ASSONANCE_GROUP_LIMIT_PER_LINE = 4;
+export const ALLITERATION_GROUP_LIMIT_PER_LINE = 6;
 export const SOUND_DEVICE_LINE_WINDOW = 2;
 export const WEAK_RHYME_KEYS: ReadonlySet<string> = new Set([
   "°",
@@ -704,6 +705,27 @@ interface SoundDeviceScan {
   ranges: PhonemeRange[];
   vowelPhonemeIndices: number[];
   consonantPhonemeIndices: number[];
+  rhymeStartIndex: number;
+}
+
+interface EligibleSoundWord {
+  word: AnalyzedWord;
+  index: number;
+  lineIndex: number;
+  scan: SoundDeviceScan;
+  isFunction: boolean;
+}
+
+interface SoundDeviceCandidate {
+  type: SoundDeviceType;
+  aIndex: number;
+  bIndex: number;
+  lineA: number;
+  lineB: number;
+  wordIds: string[];
+  matchedPhonemes: string[];
+  highlights: SoundDeviceHighlight[];
+  score: number;
 }
 
 function getEstimatedPhonemeUnits(word: string): EstimatedPhonemeUnit[] {
@@ -850,6 +872,17 @@ function alignPhonemeRanges(word: string, phon: string): PhonemeRange[] {
   });
 }
 
+function getRhymeStartIndex(
+  phonemes: readonly string[],
+  rhymeKey: string | null,
+): number {
+  if (!rhymeKey) return phonemes.length;
+  for (let start = 0; start < phonemes.length; start += 1) {
+    if (phonemes.slice(start).join("") === rhymeKey) return start;
+  }
+  return phonemes.length;
+}
+
 function getSoundDeviceScan(word: AnalyzedWord): SoundDeviceScan | null {
   if (!hasUsableSoundPhon(word) || !word.phon) return null;
   const phonemes = tokenizePhonemes(word.phon);
@@ -864,10 +897,16 @@ function getSoundDeviceScan(word: AnalyzedWord): SoundDeviceScan | null {
       consonantPhonemeIndices.push(index);
     }
   });
-  return { phonemes, ranges, vowelPhonemeIndices, consonantPhonemeIndices };
+  return {
+    phonemes,
+    ranges,
+    vowelPhonemeIndices,
+    consonantPhonemeIndices,
+    rhymeStartIndex: getRhymeStartIndex(phonemes, word.rhymeKey),
+  };
 }
 
-function isFunctionWord(word: string): boolean {
+export function isFunctionWord(word: string): boolean {
   const key = stripDiacritics(foldLigatures(normalizeWord(word)));
   return FUNCTION_WORDS.has(key);
 }
@@ -879,162 +918,345 @@ function hasUsableSoundPhon(word: AnalyzedWord): boolean {
   );
 }
 
+function sharesRhymeLayer(
+  a: EligibleSoundWord,
+  b: EligibleSoundWord,
+): boolean {
+  return (
+    (a.word.rhymeKey !== null && a.word.rhymeKey === b.word.rhymeKey) ||
+    (a.word.groupId !== null && a.word.groupId === b.word.groupId)
+  );
+}
+
+function getLineProximityBonus(lineA: number, lineB: number): number {
+  const distance = Math.abs(lineA - lineB);
+  if (distance === 0) return 3;
+  if (distance === 1) return 2;
+  return 0;
+}
+
+function getFunctionWeight(a: EligibleSoundWord, b: EligibleSoundWord): number {
+  if (a.isFunction && b.isFunction) return 15;
+  if (a.isFunction || b.isFunction) return 40;
+  return 100;
+}
+
+function getCandidateLines(candidate: SoundDeviceCandidate): number[] {
+  return candidate.lineA === candidate.lineB
+    ? [candidate.lineA]
+    : [candidate.lineA, candidate.lineB];
+}
+
+function compareSoundDeviceCandidates(
+  a: SoundDeviceCandidate,
+  b: SoundDeviceCandidate,
+): number {
+  if (b.score !== a.score) return b.score - a.score;
+  if (a.aIndex !== b.aIndex) return a.aIndex - b.aIndex;
+  if (a.bIndex !== b.bIndex) return a.bIndex - b.bIndex;
+  return a.matchedPhonemes.join("").localeCompare(b.matchedPhonemes.join(""));
+}
+
+function buildAssonanceCandidate(
+  a: EligibleSoundWord,
+  b: EligibleSoundWord,
+): SoundDeviceCandidate | null {
+  const aVowelSequence = a.scan.vowelPhonemeIndices.map(
+    (phonemeIndex) => a.scan.phonemes[phonemeIndex],
+  );
+  const bVowelSequence = b.scan.vowelPhonemeIndices.map(
+    (phonemeIndex) => b.scan.phonemes[phonemeIndex],
+  );
+  const vowelPairs = longestCommonSubsequencePairs(
+    aVowelSequence,
+    bVowelSequence,
+  );
+  if (vowelPairs.length === 0) return null;
+  if (a.isFunction && b.isFunction && vowelPairs.length < 2) return null;
+
+  const matches = vowelPairs.map(([aVowelIndex, bVowelIndex]) => {
+    const aPhonemeIndex = a.scan.vowelPhonemeIndices[aVowelIndex];
+    const bPhonemeIndex = b.scan.vowelPhonemeIndices[bVowelIndex];
+    return {
+      phoneme: a.scan.phonemes[aPhonemeIndex],
+      aPhonemeIndex,
+      bPhonemeIndex,
+      aInSuffix: aPhonemeIndex >= a.scan.rhymeStartIndex,
+      bInSuffix: bPhonemeIndex >= b.scan.rhymeStartIndex,
+    };
+  });
+  const highlights: SoundDeviceHighlight[] = [];
+  for (const match of matches) {
+    const aRange = a.scan.ranges[match.aPhonemeIndex];
+    const bRange = b.scan.ranges[match.bPhonemeIndex];
+    if (aRange) {
+      highlights.push({
+        wordId: a.word.id,
+        start: aRange.start,
+        end: aRange.end,
+        phoneme: match.phoneme,
+      });
+    }
+    if (bRange) {
+      highlights.push({
+        wordId: b.word.id,
+        start: bRange.start,
+        end: bRange.end,
+        phoneme: match.phoneme,
+      });
+    }
+  }
+
+  const allInRhymeSuffix = matches.every(
+    (match) => match.aInSuffix && match.bInSuffix,
+  );
+  let baseScore =
+    matches.length * 10 +
+    (allInRhymeSuffix ? 0 : 6) +
+    getLineProximityBonus(a.lineIndex, b.lineIndex);
+  if (sharesRhymeLayer(a, b)) baseScore -= 4;
+  if (allInRhymeSuffix) baseScore -= 6;
+  const score = Math.max(1, baseScore) * getFunctionWeight(a, b);
+
+  return {
+    type: "assonance",
+    aIndex: a.index,
+    bIndex: b.index,
+    lineA: a.lineIndex,
+    lineB: b.lineIndex,
+    wordIds: [a.word.id, b.word.id],
+    matchedPhonemes: matches.map((match) => match.phoneme),
+    highlights,
+    score,
+  };
+}
+
+function buildAlliterationCandidate(
+  a: EligibleSoundWord,
+  b: EligibleSoundWord,
+): SoundDeviceCandidate | null {
+  if (a.isFunction && b.isFunction) return null;
+
+  const aConsonants = a.scan.consonantPhonemeIndices;
+  const bConsonants = b.scan.consonantPhonemeIndices;
+  const functionPair = a.isFunction || b.isFunction;
+  const rankLimit = functionPair
+    ? 1
+    : Math.min(aConsonants.length, bConsonants.length);
+  const matches: Array<{
+    phoneme: string;
+    rank: number;
+    aPhonemeIndex: number;
+    bPhonemeIndex: number;
+    aRange: PhonemeRange;
+    bRange: PhonemeRange;
+    aInSuffix: boolean;
+    bInSuffix: boolean;
+  }> = [];
+
+  for (let rank = 0; rank < rankLimit; rank += 1) {
+    const aPhonemeIndex = aConsonants[rank];
+    const bPhonemeIndex = bConsonants[rank];
+    const phoneme = a.scan.phonemes[aPhonemeIndex];
+    if (phoneme !== b.scan.phonemes[bPhonemeIndex]) continue;
+    const aRange = a.scan.ranges[aPhonemeIndex];
+    const bRange = b.scan.ranges[bPhonemeIndex];
+    if (!aRange || !bRange) continue;
+    matches.push({
+      phoneme,
+      rank,
+      aPhonemeIndex,
+      bPhonemeIndex,
+      aRange,
+      bRange,
+      aInSuffix: aPhonemeIndex >= a.scan.rhymeStartIndex,
+      bInSuffix: bPhonemeIndex >= b.scan.rhymeStartIndex,
+    });
+  }
+  if (matches.length === 0) return null;
+
+  const highlights: SoundDeviceHighlight[] = [];
+  for (const match of matches) {
+    highlights.push({
+      wordId: a.word.id,
+      start: match.aRange.start,
+      end: match.aRange.end,
+      phoneme: match.phoneme,
+    });
+    highlights.push({
+      wordId: b.word.id,
+      start: match.bRange.start,
+      end: match.bRange.end,
+      phoneme: match.phoneme,
+    });
+  }
+
+  const allInRhymeSuffix = matches.every(
+    (match) => match.aInSuffix && match.bInSuffix,
+  );
+  const strength = matches.reduce(
+    (total, match) =>
+      total +
+      (match.rank === 0
+        ? 12
+        : match.rank === 1
+          ? 7
+          : match.rank === 2
+            ? 4
+            : match.rank === 3
+              ? 2
+              : 1),
+    0,
+  );
+  let baseScore =
+    strength +
+    (allInRhymeSuffix ? 0 : 4) +
+    getLineProximityBonus(a.lineIndex, b.lineIndex);
+  if (sharesRhymeLayer(a, b)) baseScore -= 4;
+  if (allInRhymeSuffix) baseScore -= 6;
+  const score = Math.max(1, baseScore) * getFunctionWeight(a, b);
+
+  return {
+    type: "alliteration",
+    aIndex: a.index,
+    bIndex: b.index,
+    lineA: a.lineIndex,
+    lineB: b.lineIndex,
+    wordIds: [a.word.id, b.word.id],
+    matchedPhonemes: Array.from(
+      new Set(matches.map((match) => match.phoneme)),
+    ),
+    highlights,
+    score,
+  };
+}
+
+function selectSoundDeviceCandidates(
+  candidates: readonly SoundDeviceCandidate[],
+  lineLimit: number,
+): SoundDeviceCandidate[] {
+  const sorted = [...candidates].sort(compareSoundDeviceCandidates);
+  const wordCounts = new Map<string, number>();
+  const lineCounts = new Map<number, number>();
+  const selected: SoundDeviceCandidate[] = [];
+  const selectedSet = new Set<SoundDeviceCandidate>();
+
+  const canAccept = (candidate: SoundDeviceCandidate): boolean => {
+    const [aId, bId] = candidate.wordIds;
+    if (
+      (wordCounts.get(aId) ?? 0) >= SOUND_DEVICE_WORD_LIMIT_PER_TYPE ||
+      (wordCounts.get(bId) ?? 0) >= SOUND_DEVICE_WORD_LIMIT_PER_TYPE
+    ) {
+      return false;
+    }
+    return getCandidateLines(candidate).every(
+      (line) => (lineCounts.get(line) ?? 0) < lineLimit,
+    );
+  };
+
+  const accept = (candidate: SoundDeviceCandidate): void => {
+    const [aId, bId] = candidate.wordIds;
+    const aCount = wordCounts.get(aId) ?? 0;
+    const bCount = wordCounts.get(bId) ?? 0;
+    for (const line of getCandidateLines(candidate)) {
+      lineCounts.set(line, (lineCounts.get(line) ?? 0) + 1);
+    }
+    wordCounts.set(aId, aCount + 1);
+    wordCounts.set(bId, bCount + 1);
+    selected.push(candidate);
+    selectedSet.add(candidate);
+  };
+
+  for (const candidate of sorted) {
+    const [aId, bId] = candidate.wordIds;
+    if (
+      (wordCounts.get(aId) ?? 0) === 0 &&
+      (wordCounts.get(bId) ?? 0) === 0 &&
+      canAccept(candidate)
+    ) {
+      accept(candidate);
+    }
+  }
+
+  for (const candidate of sorted) {
+    if (selectedSet.has(candidate)) continue;
+    if (canAccept(candidate)) accept(candidate);
+  }
+
+  return selected;
+}
+
 function buildSoundDevices(
   words: readonly AnalyzedWord[],
   logicalLines: readonly number[],
   includeAssonances: boolean,
   includeAlliterations: boolean,
 ): SoundDeviceGroup[] {
-  const devices: SoundDeviceGroup[] = [];
-  const countsByTypeAndLine = new Map<string, number>();
-  const eligible = words.map((word, index) => ({
-    word,
-    index,
-    lineIndex: logicalLines[index] ?? 0,
-    scan: getSoundDeviceScan(word),
-  }));
+  const eligible: EligibleSoundWord[] = [];
+  words.forEach((word, index) => {
+    const scan = getSoundDeviceScan(word);
+    if (!scan) return;
+    eligible.push({
+      word,
+      index,
+      lineIndex: logicalLines[index] ?? 0,
+      scan,
+      isFunction: isFunctionWord(word.raw),
+    });
+  });
+
+  const assonanceCandidates: SoundDeviceCandidate[] = [];
+  const alliterationCandidates: SoundDeviceCandidate[] = [];
 
   for (let left = 0; left < eligible.length; left += 1) {
     const a = eligible[left];
-    const aScan = a.scan;
-    if (!aScan || a.word.rhymeKey === null || isFunctionWord(a.word.raw)) {
-      continue;
-    }
-
     for (let right = left + 1; right < eligible.length; right += 1) {
       const b = eligible[right];
-      const bScan = b.scan;
-      if (!bScan || b.word.rhymeKey === null || isFunctionWord(b.word.raw)) {
-        continue;
-      }
       if (Math.abs(b.lineIndex - a.lineIndex) > SOUND_DEVICE_LINE_WINDOW) {
         continue;
       }
-      if (a.word.rhymeKey === b.word.rhymeKey) continue;
-      if (
-        a.word.groupId !== null &&
-        b.word.groupId !== null &&
-        a.word.groupId === b.word.groupId
-      ) {
-        continue;
-      }
-
-      const anchorLine = Math.min(a.lineIndex, b.lineIndex);
-      const wordIds = [a.word.id, b.word.id];
-
       if (includeAssonances) {
-        const aVowelSequence = aScan.vowelPhonemeIndices.map(
-          (phonemeIndex) => aScan.phonemes[phonemeIndex],
-        );
-        const bVowelSequence = bScan.vowelPhonemeIndices.map(
-          (phonemeIndex) => bScan.phonemes[phonemeIndex],
-        );
-        const vowelPairs = longestCommonSubsequencePairs(
-          aVowelSequence,
-          bVowelSequence,
-        );
-        if (vowelPairs.length >= 1) {
-          const countKey = `assonance:${anchorLine}`;
-          const count = countsByTypeAndLine.get(countKey) ?? 0;
-          if (count < ASSONANCE_GROUP_LIMIT_PER_LINE) {
-            const matchedPhonemes = vowelPairs.map(
-              ([aVowelIndex]) => aVowelSequence[aVowelIndex],
-            );
-            const highlights: SoundDeviceHighlight[] = [];
-            for (const [aVowelIndex, bVowelIndex] of vowelPairs) {
-              const aPhonemeIndex = aScan.vowelPhonemeIndices[aVowelIndex];
-              const bPhonemeIndex = bScan.vowelPhonemeIndices[bVowelIndex];
-              const aRange = aScan.ranges[aPhonemeIndex];
-              const bRange = bScan.ranges[bPhonemeIndex];
-              if (aRange) {
-                highlights.push({
-                  wordId: a.word.id,
-                  start: aRange.start,
-                  end: aRange.end,
-                  phoneme: aScan.phonemes[aPhonemeIndex],
-                });
-              }
-              if (bRange) {
-                highlights.push({
-                  wordId: b.word.id,
-                  start: bRange.start,
-                  end: bRange.end,
-                  phoneme: bScan.phonemes[bPhonemeIndex],
-                });
-              }
-            }
-            const group: SoundDeviceGroup = {
-              id: devices.length,
-              type: "assonance",
-              lineIndex: anchorLine,
-              wordIds,
-              matchedPhonemes,
-              highlights,
-            };
-            devices.push(group);
-            countsByTypeAndLine.set(countKey, count + 1);
-          }
-        }
+        const candidate = buildAssonanceCandidate(a, b);
+        if (candidate) assonanceCandidates.push(candidate);
       }
-
       if (includeAlliterations) {
-        const matchedConsonants: Array<{
-          phoneme: string;
-          aRange: PhonemeRange;
-          bRange: PhonemeRange;
-        }> = [];
-        for (let rank = 0; rank < 2; rank += 1) {
-          const aPhonemeIndex = aScan.consonantPhonemeIndices[rank];
-          const bPhonemeIndex = bScan.consonantPhonemeIndices[rank];
-          if (aPhonemeIndex === undefined || bPhonemeIndex === undefined) {
-            continue;
-          }
-          const phoneme = aScan.phonemes[aPhonemeIndex];
-          if (phoneme !== bScan.phonemes[bPhonemeIndex]) continue;
-          const aRange = aScan.ranges[aPhonemeIndex];
-          const bRange = bScan.ranges[bPhonemeIndex];
-          if (aRange && bRange) {
-            matchedConsonants.push({ phoneme, aRange, bRange });
-          }
-        }
-        if (matchedConsonants.length > 0) {
-          const countKey = `alliteration:${anchorLine}`;
-          const count = countsByTypeAndLine.get(countKey) ?? 0;
-          if (count < ALLITERATION_GROUP_LIMIT_PER_LINE) {
-            const highlights: SoundDeviceHighlight[] = [];
-            for (const match of matchedConsonants) {
-              highlights.push({
-                wordId: a.word.id,
-                start: match.aRange.start,
-                end: match.aRange.end,
-                phoneme: match.phoneme,
-              });
-              highlights.push({
-                wordId: b.word.id,
-                start: match.bRange.start,
-                end: match.bRange.end,
-                phoneme: match.phoneme,
-              });
-            }
-            const group: SoundDeviceGroup = {
-              id: devices.length,
-              type: "alliteration",
-              lineIndex: anchorLine,
-              wordIds,
-              matchedPhonemes: Array.from(
-                new Set(matchedConsonants.map((match) => match.phoneme)),
-              ),
-              highlights,
-            };
-            devices.push(group);
-            countsByTypeAndLine.set(countKey, count + 1);
-          }
-        }
+        const candidate = buildAlliterationCandidate(a, b);
+        if (candidate) alliterationCandidates.push(candidate);
       }
     }
   }
 
-  return devices;
+  const selected = [
+    ...(includeAssonances
+      ? selectSoundDeviceCandidates(
+          assonanceCandidates,
+          ASSONANCE_GROUP_LIMIT_PER_LINE,
+        )
+      : []),
+    ...(includeAlliterations
+      ? selectSoundDeviceCandidates(
+          alliterationCandidates,
+          ALLITERATION_GROUP_LIMIT_PER_LINE,
+        )
+      : []),
+  ];
+
+  selected.sort(
+    (a, b) =>
+      a.aIndex - b.aIndex ||
+      (a.type === b.type ? 0 : a.type === "assonance" ? -1 : 1) ||
+      b.score - a.score ||
+      a.bIndex - b.bIndex,
+  );
+
+  return selected.map((candidate, id) => ({
+    id,
+    type: candidate.type,
+    lineIndex: Math.min(candidate.lineA, candidate.lineB),
+    wordIds: candidate.wordIds,
+    matchedPhonemes: candidate.matchedPhonemes,
+    highlights: candidate.highlights,
+  }));
 }
 
 export function extractWordSpans(text: string): WordSpan[] {

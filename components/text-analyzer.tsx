@@ -24,9 +24,9 @@ import { formatSyllables } from "../lib/presentation";
 const ASSONANCE_UNDERLINE_CLASS = "device-assonance";
 const ALLITERATION_UNDERLINE_CLASS = "device-alliteration";
 const ASSONANCE_DEVICE_TITLE =
-  "Assonance : voyelle commune hors schwa, dans le même ordre (clés de rime différentes).";
+  "Assonance : voyelle commune hors schwa, dans le même ordre.";
 const ALLITERATION_DEVICE_TITLE =
-  "Allitération : même consonne d’attaque ou même consonne suivante (clés de rime différentes).";
+  "Allitération : consonne commune au même rang, en privilégiant l’attaque.";
 
 const GROUP_COLOR_CLASSES = [
   "bg-rose-200 text-rose-950 dark:bg-rose-500/40 dark:text-rose-50",
@@ -69,7 +69,6 @@ interface DeviceRange {
 }
 
 interface WordSoundDeviceInfo {
-  groupId: number;
   type: SoundDeviceType;
   partnerWords: string[];
   matchedPhonemes: string[];
@@ -245,23 +244,34 @@ function getSoundDeviceInfosByWordId(
   const map = new Map<string, WordSoundDeviceInfo[]>();
   if (!analysis) return map;
   const wordById = new Map(analysis.words.map((word) => [word.id, word]));
+  const infoByKey = new Map<string, WordSoundDeviceInfo>();
   for (const group of analysis.soundDevices) {
+    const soundKey = `${group.type}:${group.matchedPhonemes.join(",")}`;
     for (const wordId of group.wordIds) {
       const partnerWords = group.wordIds
         .filter((partnerId) => partnerId !== wordId)
         .map((partnerId) => wordById.get(partnerId)?.raw)
         .filter((raw): raw is string => typeof raw === "string");
-      const info: WordSoundDeviceInfo = {
-        groupId: group.id,
-        type: group.type,
-        partnerWords,
-        matchedPhonemes: group.matchedPhonemes,
-      };
-      const existing = map.get(wordId);
-      if (existing) {
-        existing.push(info);
-      } else {
-        map.set(wordId, [info]);
+      const key = `${wordId}|${soundKey}`;
+      let info = infoByKey.get(key);
+      if (!info) {
+        info = {
+          type: group.type,
+          partnerWords: [],
+          matchedPhonemes: [...group.matchedPhonemes],
+        };
+        infoByKey.set(key, info);
+        const existing = map.get(wordId);
+        if (existing) {
+          existing.push(info);
+        } else {
+          map.set(wordId, [info]);
+        }
+      }
+      for (const partnerWord of partnerWords) {
+        if (!info.partnerWords.includes(partnerWord)) {
+          info.partnerWords.push(partnerWord);
+        }
       }
     }
   }
@@ -529,7 +539,7 @@ function WordMenu({
                 <p>Aucune assonance ou allitération détectée pour ce mot.</p>
               ) : (
                 soundDevices.map((device, index) => (
-                  <p key={`${device.groupId}-${device.type}-${index}`}>
+                  <p key={`${device.type}-${index}`}>
                     <span
                       className={
                         device.type === "assonance"
@@ -541,26 +551,20 @@ function WordMenu({
                         ? "Assonance"
                         : "Allitération"}
                     </span>
-                    {device.partnerWords.length > 0 ? (
-                      <>
-                        {" "}
-                        avec{" "}
-                        <span className="font-medium text-stone-800 dark:text-stone-100">
-                          « {device.partnerWords.join(" », « ")} »
-                        </span>
-                      </>
-                    ) : null}
                     {device.matchedPhonemes.length > 0 ? (
                       <>
                         {" "}
-                        —{" "}
-                        {device.type === "assonance"
-                          ? "voyelle(s) commune(s)"
-                          : "consonne(s) commune(s)"}{" "}
-                        :{" "}
                         <code className="font-mono text-stone-800 dark:text-stone-100">
                           {device.matchedPhonemes.join(", ")}
                         </code>
+                      </>
+                    ) : null}
+                    {device.partnerWords.length > 0 ? (
+                      <>
+                        {" — avec "}
+                        <span className="font-medium text-stone-800 dark:text-stone-100">
+                          « {device.partnerWords.join(" », « ")} »
+                        </span>
                       </>
                     ) : null}
                   </p>
