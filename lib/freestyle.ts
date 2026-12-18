@@ -315,7 +315,7 @@ function sameWord(a: string, b: string): boolean {
   return normalizeKey(a) === normalizeKey(b);
 }
 
-function pickRandom<T>(items: readonly T[], rng: () => number): T {
+export function pickRandom<T>(items: readonly T[], rng: () => number): T {
   const raw = rng();
   const safe = Number.isFinite(raw) ? Math.min(Math.max(raw, 0), 0.999999999) : 0;
   return items[Math.floor(safe * items.length)];

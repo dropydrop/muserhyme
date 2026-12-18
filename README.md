@@ -2,7 +2,7 @@
 
 Dictionnaire de rimes français construit avec Next.js (App Router), TypeScript et Tailwind CSS.
 
-L’application comprend le dictionnaire (`/`), l’analyseur de textes (`/analyseur`) et le mode freestyle (`/freestyle`), en s’appuyant sur les fondations, les données et le moteur de rimes (`lib/rhyme-engine.ts`).
+L’application comprend le dictionnaire (`/`), l’analyseur de textes (`/analyseur`), le mode freestyle (`/freestyle`) et le mode jeu Blitz (`/blitz`), en s’appuyant sur les fondations, les données et le moteur de rimes (`lib/rhyme-engine.ts`).
 
 ## Prérequis
 
@@ -59,10 +59,11 @@ npm start
 - Source affichée : `Lexique 3` en fonctionnement normal (et non `démo`).
 - Onglet `Analyseur` : coller un texte, cliquer sur `Analyser`, vérifier le surlignage des rimes, les syllabes par ligne et le total, puis ouvrir le menu d’un mot et remplacer un mot par une suggestion.
 - Onglet `Freestyle` : vérifier le mot courant, sa phonétique et sa clé, le mot suivant, l’historique (avec le mot préchargé grisé tant qu’il n’est pas utilisé), la barre de progression, le chronomètre `mm:ss`, le bouton `Suivant` (et la barre espace), puis attendre dix secondes pour voir Mot 1 → Mot 2 → nouvelle paire.
+- Onglet `Blitz` : vérifier le compte à rebours de 15 secondes, une réponse valide (score = richesse réelle, +3 s, feedback vert), une réponse invalide (-2 s, feedback rouge), une réponse répétée (feedback rouge sans pénalité), le passage de niveau à 5, 15 et 30 mots trouvés et le bouton `Rejouer` en fin de partie.
 
 ## Interface
 
-L’interface comprend trois pages rendues côté serveur, reliées par une navigation partagée en haut : **Dictionnaire** (`/`), **Analyseur** (`/analyseur`) et **Freestyle** (`/freestyle`). La page dictionnaire reste un formulaire de recherche (client), des résultats et des statistiques (serveur).
+L’interface comprend quatre pages rendues côté serveur, reliées par une navigation partagée en haut : **Dictionnaire** (`/`), **Analyseur** (`/analyseur`), **Freestyle** (`/freestyle`) et **Blitz** (`/blitz`). La page dictionnaire reste un formulaire de recherche (client), des résultats et des statistiques (serveur).
 
 - **Recherche** : un mot, un type de rime (`Rimes` — « Mêmes sons finaux », `Assonances` — « Mêmes voyelles », `Allitérations` — « Mêmes consonnes ») et, uniquement pour `Rimes`, un filtre facultatif de 1 à 5 syllabes. Les définitions techniques complètes des modes sont disponibles dans l’infobulle de chaque mode et dans l’encart permanent de l’interface. Changer une option relance la recherche si un mot est déjà saisi ; les options non applicables au mode courant sont désactivées.
 - **Résultats** : 50 résultats par page, triés par proximité phonétique puis fréquence. L’en-tête affiche uniquement le mot saisi avec chaque phonème sous forme de bouton cliquable (multi-sélection, sans bouton d’effacement) et, à droite, le nombre de résultats. Dès qu’au moins un phonème est sélectionné, la page courante est réordonnée sans filtrage ni changement du total ou de la pagination : d’abord les candidats contenant tous les phonèmes sélectionnés, puis ceux qui les placent à la même position depuis la fin (dernier phonème = position 1), puis le plus de phonèmes à la bonne position, puis le plus de phonèmes sélectionnés présents, puis l’ordre normal du moteur. La sélection est locale à la session et se réinitialise quand le mot cible change. Chaque ligne affiche le mot, puis sa transcription Lexique 3 avec les phonèmes correspondants en gras, suivie du nombre de syllabes totales ; la fréquence n’est jamais affichée. Une pagination conserve la requête, le mode et le filtre. Chaque mot — y compris les homophones partageant exactement le même `phon` — reste sur sa propre ligne, sans regroupement ni compteur, afin de pouvoir être trié individuellement via les boutons de phonèmes ; le total et la pagination restent ceux du moteur.
@@ -111,6 +112,19 @@ La page `/freestyle` affiche un mot courant en grand avec sa transcription phon�
 - **Skip** : le bouton `Suivant` ou la barre espace abandonne la paire courante, marque le mot courant et le cas échéant le mot préchargé non utilisé comme passés dans l’historique, puis tire une nouvelle paire complète (nouveau Mot 1 puis son Mot 2). Le timer de changement repart à zéro. Un seul comportement pour tous les skips.
 - **Historique** : les 10 derniers mots tirés, dans l’ordre chronologique. Le mot suivant préchargé y entre dès qu’il est affiché, avec un style discret (pointillés, grisé, italique) tant qu’il n’est pas utilisé ; les mots skippés sont barrés et atténués. Aucune statistique ni score.
 - **API** : `POST /api/freestyle/next` reçoit `{ "context": "first" }` pour un Mot 1 ou `{ "context": "second", "firstWord": "amour" }` pour un Mot 2. La réponse JSON contient `context`, `word` (`word`, `phon`, `rhymeKey`), `rhymesWith`, `rhymes` et `fallback`. Le dictionnaire est lu uniquement côté serveur et n’est jamais envoyé au client. Les erreurs de corps ou de contexte renvoient `400`.
+
+## Blitz
+
+La page `/blitz` est un jeu de rapidité : une cible est tirée aléatoirement, le joueur doit proposer un mot qui rime avec elle à la richesse exigée par le niveau courant, avant la fin du compte à rebours. La partie commence avec 15 secondes (`BLITZ_INITIAL_TIME_MS = 15_000`) et le chronomètre repose sur une échéance réelle (`performance.now()`) mise à jour par `requestAnimationFrame`.
+
+- **Niveaux et seuils** : le niveau dépend du nombre de mots trouvés (`found`) : niveau 1 (0 à 4 mots trouvés) exige une richesse ≥ 1 ; niveau 2 (5 à 14) ≥ 2 ; niveau 3 (15 à 29) ≥ 3 ; niveau 4 (30 et plus) ≥ 4. Aucun seuil supérieur à 4 n’est exigé. Le score total additionne la richesse réelle de chaque réponse acceptée, pas le seuil minimal.
+- **Richesse** : identique au critère du moteur (`lib/rhyme-engine.ts`), sans le modifier : `getBlitzRhymeRichness` exige d’abord la même clé de rime (`getRhymeKey`), puis additionne la longueur du préfixe commun des blocs rimants (de la dernière voyelle non-schwa jusqu’à la fin) et la longueur du préfixe commun des consonnes d’appui immédiatement avant la voyelle tonique. Une clé `°` seule (schwa final sans autre voyelle) a une richesse de 1. Une réponse de clé différente ou absente a une richesse de 0.
+- **Validation** : `POST /api/blitz/validate` accepte tout mot distinct du dictionnaire, pas seulement les candidats filtrés, avec le repli contrôlé d’accents/ligatures de la recherche (`cœur`/`coeur`, `traine` → `traîne`) et la sélection de la meilleure entrée en cas d’homographe (fréquence, puis mot, puis phon). La réponse renvoie `exists`, `sameRhyme` et `richness` ; le client refuse aussi une réponse dont la clé repliée est celle de la cible, une réponse inconnue, une clé différente ou une richesse inférieure au niveau courant.
+- **Compte à rebours et score** : réponse acceptée : `+3 000 ms`, `found + 1`, `score + richesse réelle` ; réponse refusée (mot inconnu, mauvaise rime, richesse insuffisante, cible elle-même) : `-2 000 ms`, `missed + 1`, score inchangé. Le temps ne descend jamais sous zéro et un bonus n’est pas accordé après expiration. À 0, la partie se termine et affiche score total, mots trouvés, mots ratés et le bouton `Rejouer` (qui relance une partie au niveau 1 et redonne le focus au champ).
+- **Réponses répétées et état `validating`** : pour une même cible, une réponse déjà acceptée est refusée avec le feedback rouge, sans pénalité de temps ni incrément de `missed` ; la liste des réponses acceptées est vidée à chaque nouvelle cible. Pendant l’appel de validation, `validating` bloque toute nouvelle soumission (le bouton est désactivé et le champ garde le focus) ; les requêtes obsolètes sont ignorées par identifiant de partie et de requête.
+- **Tirage des cibles** : mêmes filtres serveur que le freestyle (`frequency >= 5`, `syllables` de 1 à 4, `word.length <= 12`, mots-outils exclus, transcription du dictionnaire uniquement, clé de rime non vide), avec une seule cible par graphie normalisée. Un index par dictionnaire (en cache `WeakMap`) regroupe les entrées par clé de rime et compte les préfixes d’appui pour ne tirer que des cibles ayant au moins une autre réponse à la richesse exigée. Avec le dictionnaire complet actuel, les pools contiennent 36 327, 31 828, 11 963 et 2 933 cibles pour les seuils 1 à 4 (construction ~384 ms une fois, chargement ~119 ms).
+- **Interface** : compte à rebours en secondes, score total, mots trouvés, mots ratés, cible affichée dans une zone `aria-live`, champ de saisie et bouton `Valider` (visible aussi sur mobile). `Entrée` et `Espace` valident hors composition IME (`isComposing`) ; le champ est refocalisé à chaque nouvelle cible. Le feedback vert/rouge dure `300 ms` (`BLITZ_FEEDBACK_DURATION_MS`), avec une annonce `role="status"` pour les lecteurs d’écran. En cas d’erreur réseau, un bouton `Réessayer` relance le tirage.
+- **API** : `POST /api/blitz/word` reçoit `{ "minRichness": 1|2|3|4 }` ou l’alias `{ "level": 1|2|3|4 }` (s’ils sont fournis ensemble, les deux doivent être identiques) et renvoie `{ word, phon, rhymeKey, syllables }` ; `POST /api/blitz/validate` reçoit `{ "target": "...", "answer": "..." }` et renvoie `{ exists, sameRhyme, richness }`. Les deux routes renvoient `400` pour un corps invalide, un paramètre hors bornes, un mot de plus de 64 caractères ou une cible inconnue côté validation. Le dictionnaire reste lu uniquement côté serveur.
 
 ## Données
 
@@ -205,9 +219,9 @@ Actif uniquement en `Rimes`. Il compare `rhymeSyllables`, c’est-à-dire le nom
 
 ## Structure
 
-- `app/` : pages (`/`, `/analyseur` et `/freestyle`), layout, styles, routes API (`/api/analyze`, `/api/suggest` et `/api/freestyle/next`), chargement et gestion d'erreur Next.js
-- `components/` : navigation partagée, formulaire de recherche, résultats, pagination, statistiques, analyseur de texte et client freestyle
-- `lib/` : types, normalisation, phonétique, chargement du dictionnaire, statistiques, présentation, moteur de rimes, logique de l’analyseur et logique freestyle (tirages et session)
+- `app/` : pages (`/`, `/analyseur`, `/freestyle` et `/blitz`), layout, styles, routes API (`/api/analyze`, `/api/suggest`, `/api/freestyle/next`, `/api/blitz/word` et `/api/blitz/validate`), chargement et gestion d'erreur Next.js
+- `components/` : navigation partagée, formulaire de recherche, résultats, pagination, statistiques, analyseur de texte, clients freestyle et blitz
+- `lib/` : types, normalisation, phonétique, chargement du dictionnaire, statistiques, présentation, moteur de rimes, logique de l’analyseur, logique freestyle (tirages et session) et logique blitz (index, tirage, richesse, session)
 - `scripts/` : génération du dictionnaire
 - `tests/` : tests unitaires
 - `data/` : données de démonstration et fichiers générés
