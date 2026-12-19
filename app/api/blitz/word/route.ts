@@ -1,17 +1,21 @@
-import { drawBlitzTarget } from "../../../../lib/blitz";
-import { loadDictionary } from "../../../../lib/dictionary";
+import { drawBlitzDictionaryTarget } from "../../../../lib/blitz";
 import {
   BLITZ_MAX_RICHNESS,
   isValidBlitzMinRichness,
   type BlitzLevelNumber,
 } from "../../../../lib/blitz-session";
 
+const MAX_USED_TARGET_WORDS = 10_000;
+const MAX_USED_RHYME_KEYS = 5_000;
+const MAX_USED_WORD_LENGTH = 64;
+const MAX_USED_KEY_LENGTH = 64;
+
 interface BlitzWordPayload {
   minRichness?: unknown;
   level?: unknown;
+  usedTargetWords?: unknown;
+  usedRhymeKeys?: unknown;
 }
-
-export const runtime = "nodejs";
 
 function parseMinRichness(
   payload: BlitzWordPayload,
@@ -37,6 +41,35 @@ function parseMinRichness(
   return (hasMinRichness ? payload.minRichness : payload.level) as BlitzLevelNumber;
 }
 
+function parseStringList(
+  value: unknown,
+  label: string,
+  maxItems: number,
+  maxLength: number,
+): string[] | string {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    return `Le champ « ${label} » doit être un tableau de chaînes.`;
+  }
+  if (value.length > maxItems) {
+    return `Le champ « ${label} » dépasse la limite de ${maxItems} éléments.`;
+  }
+  const result: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") {
+      return `Le champ « ${label} » doit contenir uniquement des chaînes.`;
+    }
+    const trimmed = item.trim();
+    if (trimmed.length === 0 || trimmed.length > maxLength) {
+      return `Le champ « ${label} » contient une chaîne vide ou trop longue.`;
+    }
+    result.push(trimmed);
+  }
+  return result;
+}
+
+export const runtime = "nodejs";
+
 export async function POST(request: Request): Promise<Response> {
   let body: unknown;
   try {
@@ -55,21 +88,46 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const minRichness = parseMinRichness(body as BlitzWordPayload);
+  const payload = body as BlitzWordPayload;
+  const minRichness = parseMinRichness(payload);
   if (typeof minRichness === "string") {
     return Response.json({ error: minRichness }, { status: 400 });
   }
 
+  const usedTargetWords = parseStringList(
+    payload.usedTargetWords,
+    "usedTargetWords",
+    MAX_USED_TARGET_WORDS,
+    MAX_USED_WORD_LENGTH,
+  );
+  if (typeof usedTargetWords === "string") {
+    return Response.json({ error: usedTargetWords }, { status: 400 });
+  }
+
+  const usedRhymeKeys = parseStringList(
+    payload.usedRhymeKeys,
+    "usedRhymeKeys",
+    MAX_USED_RHYME_KEYS,
+    MAX_USED_KEY_LENGTH,
+  );
+  if (typeof usedRhymeKeys === "string") {
+    return Response.json({ error: usedRhymeKeys }, { status: 400 });
+  }
+
   try {
-    const dictionary = await loadDictionary();
-    const target = drawBlitzTarget(dictionary.entries, minRichness);
+    const target = await drawBlitzDictionaryTarget(
+      minRichness,
+      Math.random,
+      { usedTargetWords, usedRhymeKeys },
+    );
     if (!target) {
       return Response.json(
         {
           error:
-            "Aucun mot cible avec une rime disponible n’est trouvé pour ce niveau.",
+            "Le pool Blitz est épuisé : aucun nouveau mot cible n’est disponible.",
+          code: "blitz_pool_empty",
         },
-        { status: 500 },
+        { status: 409 },
       );
     }
     return Response.json(target);

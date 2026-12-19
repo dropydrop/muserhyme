@@ -1,6 +1,6 @@
 import { normalizeWord } from "./normalize";
 
-export const BLITZ_INITIAL_TIME_MS = 15_000;
+export const BLITZ_INITIAL_TIME_MS = 20_000;
 export const BLITZ_CORRECT_BONUS_MS = 3_000;
 export const BLITZ_WRONG_PENALTY_MS = 2_000;
 export const BLITZ_FEEDBACK_DURATION_MS = 300;
@@ -50,7 +50,7 @@ export interface BlitzSessionState {
   found: number;
   missed: number;
   deadline: number;
-  acceptedAnswers: readonly string[];
+  acceptedWords: ReadonlySet<string>;
   feedback: BlitzFeedback;
   validating: boolean;
 }
@@ -106,7 +106,7 @@ export function createBlitzSession(now: number): BlitzSessionState {
     found: 0,
     missed: 0,
     deadline: createBlitzDeadline(now),
-    acceptedAnswers: [],
+    acceptedWords: new Set<string>(),
     feedback: null,
     validating: false,
   };
@@ -128,10 +128,14 @@ export function clearBlitzFeedback(state: BlitzSessionState): BlitzSessionState 
 }
 
 export function isBlitzDuplicateAnswer(
-  acceptedAnswers: readonly string[],
+  acceptedWords: ReadonlySet<string> | readonly string[],
   answer: string,
 ): boolean {
-  return acceptedAnswers.includes(getBlitzAnswerKey(answer));
+  const answerKey = getBlitzAnswerKey(answer);
+  if (Array.isArray(acceptedWords)) {
+    return (acceptedWords as readonly string[]).includes(answerKey);
+  }
+  return (acceptedWords as ReadonlySet<string>).has(answerKey);
 }
 
 export function recordBlitzCorrect(
@@ -143,15 +147,15 @@ export function recordBlitzCorrect(
   const safeRichness =
     Number.isFinite(richness) && richness > 0 ? Math.floor(richness) : 0;
   const answerKey = getBlitzAnswerKey(answer);
-  const acceptedAnswers = state.acceptedAnswers.includes(answerKey)
-    ? state.acceptedAnswers
-    : [...state.acceptedAnswers, answerKey];
+  const acceptedWords = state.acceptedWords.has(answerKey)
+    ? state.acceptedWords
+    : new Set([...state.acceptedWords, answerKey]);
   return {
     ...state,
     score: state.score + safeRichness,
     found: state.found + 1,
     deadline: applyBlitzTimeDelta(state.deadline, now, BLITZ_CORRECT_BONUS_MS),
-    acceptedAnswers,
+    acceptedWords,
     feedback: "correct",
     validating: false,
   };
@@ -181,7 +185,6 @@ export function recordBlitzDuplicate(state: BlitzSessionState): BlitzSessionStat
 export function resetBlitzTarget(state: BlitzSessionState): BlitzSessionState {
   return {
     ...state,
-    acceptedAnswers: [],
     validating: false,
   };
 }

@@ -1,9 +1,8 @@
 import {
-  findBlitzWord,
+  findBlitzDictionaryWord,
   parseBlitzWordInput,
-  validateBlitzAnswer,
+  validateBlitzDictionaryAnswer,
 } from "../../../../lib/blitz";
-import { loadDictionary } from "../../../../lib/dictionary";
 
 interface BlitzValidatePayload {
   target?: unknown;
@@ -47,18 +46,13 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const dictionary = await loadDictionary();
-    if (!findBlitzWord(dictionary.entries, target)) {
+    if (!(await findBlitzDictionaryWord(target))) {
       return Response.json(
         { error: "Le mot cible est inconnu du dictionnaire." },
         { status: 400 },
       );
     }
-    const validation = validateBlitzAnswer(
-      dictionary.entries,
-      target,
-      answer,
-    );
+    const validation = await validateBlitzDictionaryAnswer(target, answer);
     return Response.json(validation);
   } catch {
     return Response.json(

@@ -82,13 +82,25 @@ function parseBlitzValidation(value: unknown): BlitzValidation {
   return { exists, sameRhyme, richness };
 }
 
-async function requestBlitzTarget(minRichness: number): Promise<BlitzTarget> {
+class BlitzPoolEmptyError extends Error {}
+
+interface BlitzTargetRequest {
+  minRichness: number;
+  usedTargetWords: readonly string[];
+  usedRhymeKeys: readonly string[];
+}
+
+async function requestBlitzTarget({
+  minRichness,
+  usedTargetWords,
+  usedRhymeKeys,
+}: BlitzTargetRequest): Promise<BlitzTarget> {
   let response: Response;
   try {
     response = await fetch("/api/blitz/word", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ minRichness }),
+      body: JSON.stringify({ minRichness, usedTargetWords, usedRhymeKeys }),
     });
   } catch {
     throw new Error("Impossible de contacter le serveur.");
@@ -101,6 +113,15 @@ async function requestBlitzTarget(minRichness: number): Promise<BlitzTarget> {
     payload = null;
   }
   if (!response.ok) {
+    if (
+      response.status === 409 &&
+      isRecord(payload) &&
+      payload.code === "blitz_pool_empty"
+    ) {
+      throw new BlitzPoolEmptyError(
+        getErrorMessage(payload, "Le pool Blitz est épuisé."),
+      );
+    }
     throw new Error(getErrorMessage(payload, "Impossible de tirer un mot cible."));
   }
   return parseBlitzTarget(payload);
@@ -141,11 +162,15 @@ export function BlitzClient() {
     createBlitzSession(0),
   );
   const [remainingMs, setRemainingMs] = useState(BLITZ_INITIAL_TIME_MS);
+  const [finishedReason, setFinishedReason] = useState<"time" | "pool">("time");
   const [error, setError] = useState<string | null>(null);
 
   const phaseRef = useRef<BlitzPhase>("loading");
   const targetRef = useRef<BlitzTarget | null>(null);
   const sessionRef = useRef<BlitzSessionState>(session);
+  const acceptedWordsRef = useRef<ReadonlySet<string>>(new Set());
+  const usedTargetWordsRef = useRef<Set<string>>(new Set());
+  const usedRhymeKeysRef = useRef<Set<string>>(new Set());
   const gameIdRef = useRef(0);
   const targetRequestRef = useRef(0);
   const validationRequestRef = useRef(0);
@@ -167,6 +192,7 @@ export function BlitzClient() {
 
   const commitSession = useCallback((next: BlitzSessionState) => {
     sessionRef.current = next;
+    acceptedWordsRef.current = next.acceptedWords;
     setSession(next);
   }, []);
 
@@ -186,7 +212,7 @@ export function BlitzClient() {
     }, BLITZ_FEEDBACK_DURATION_MS);
   }, [clearFeedbackTimer, commitSession]);
 
-  const finishGame = useCallback(() => {
+  const finishGame = useCallback((reason: "time" | "pool" = "time") => {
     if (phaseRef.current === "finished") return;
     clearFeedbackTimer();
     targetRequestRef.current += 1;
@@ -198,6 +224,7 @@ export function BlitzClient() {
       validating: false,
     });
     setInput("");
+    setFinishedReason(reason);
     commitPhase("finished");
   }, [clearFeedbackTimer, commitPhase, commitSession, commitTarget]);
 
@@ -217,12 +244,20 @@ export function BlitzClient() {
         setInput("");
       }
       try {
-        const nextTarget = await requestBlitzTarget(minRichness);
+        const nextTarget = await requestBlitzTarget({
+          minRichness,
+          usedTargetWords: [...usedTargetWordsRef.current],
+          usedRhymeKeys: [...usedRhymeKeysRef.current],
+        });
         if (
           gameId !== gameIdRef.current ||
           requestId !== targetRequestRef.current
         ) {
           return;
+        }
+        usedTargetWordsRef.current.add(nextTarget.word);
+        if (nextTarget.rhymeKey.length > 0) {
+          usedRhymeKeysRef.current.add(nextTarget.rhymeKey);
         }
         if (newGame) {
           const beganAt = performance.now();
@@ -249,6 +284,10 @@ export function BlitzClient() {
           return;
         }
         if (phaseRef.current === "finished") return;
+        if (caught instanceof BlitzPoolEmptyError) {
+          finishGame("pool");
+          return;
+        }
         setError(
           caught instanceof Error && caught.message.length > 0
             ? caught.message
@@ -262,13 +301,17 @@ export function BlitzClient() {
         }
       }
     },
-    [commitPhase, commitSession, commitTarget],
+    [commitPhase, commitSession, commitTarget, finishGame],
   );
 
   const startNewGame = useCallback(() => {
     const gameId = ++gameIdRef.current;
     validationRequestRef.current += 1;
     clearFeedbackTimer();
+    acceptedWordsRef.current = new Set();
+    usedTargetWordsRef.current = new Set();
+    usedRhymeKeysRef.current = new Set();
+    setFinishedReason("time");
     commitSession(createBlitzSession(0));
     commitPhase("loading");
     commitTarget(null);
@@ -304,8 +347,8 @@ export function BlitzClient() {
     if (rawAnswer.length === 0) return;
 
     const answerKey = getBlitzAnswerKey(rawAnswer);
-    if (isBlitzDuplicateAnswer(currentSession.acceptedAnswers, answerKey)) {
-      commitSession(recordBlitzDuplicate(currentSession));
+    if (isBlitzDuplicateAnswer(acceptedWordsRef.current, rawAnswer)) {
+      commitSession(recordBlitzDuplicate(sessionRef.current));
       armFeedbackClear();
       return;
     }
@@ -471,8 +514,13 @@ export function BlitzClient() {
         <div className="flex flex-col items-center gap-6 py-4 text-center">
           <div>
             <h2 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100">
-              Temps écoulé.
+              {finishedReason === "pool" ? "Pool épuisé." : "Temps écoulé."}
             </h2>
+            {finishedReason === "pool" ? (
+              <p className="mt-2 text-sm text-stone-600 dark:text-stone-300">
+                Tous les mots cibles disponibles ont été tirés.
+              </p>
+            ) : null}
           </div>
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.18em] text-stone-500 dark:text-stone-400">
