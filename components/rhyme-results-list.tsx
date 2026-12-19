@@ -5,6 +5,7 @@ import { tokenizePhonemes } from "../lib/phonetics";
 import {
   formatNumber,
   formatSyllables,
+  groupRhymeMatches,
   sortRhymeMatchesBySelection,
 } from "../lib/presentation";
 import type { RhymeMode, RhymeSearchResult } from "../lib/rhyme-engine";
@@ -75,6 +76,7 @@ export function RhymeResultsList({ result }: { result: RhymeSearchResult }) {
     targetPhon,
     selectedIndices,
   );
+  const groupedMatches = groupRhymeMatches(sortedMatches);
   const resultLabel = result.total > 1 ? "résultats" : "résultat";
 
   function togglePhoneme(index: number) {
@@ -131,27 +133,43 @@ export function RhymeResultsList({ result }: { result: RhymeSearchResult }) {
       </div>
 
       <ul className="divide-y divide-stone-100 dark:divide-stone-800">
-        {sortedMatches.map((match) => (
-          <li
-            key={`${match.phon}-${match.word}`}
-            className="px-4 py-4 transition hover:bg-stone-50/70 dark:hover:bg-stone-800/50 sm:px-6"
-          >
-            <div className="min-w-0">
-              <p className="break-words text-lg font-semibold tracking-tight text-stone-900 dark:text-stone-100">
-                {match.word}
-              </p>
-              <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
-                <span className="font-mono text-stone-600 dark:text-stone-400">
-                  {renderPhonWithMatch(match.phon, match.matched, result.mode)}
-                </span>
-                <span aria-hidden="true" className="px-1.5">
-                  ·
-                </span>
-                {formatSyllables(match.syllables)}
-              </p>
-            </div>
-          </li>
-        ))}
+        {groupedMatches.map((group) => {
+          const match = group.representative;
+          const formsTitle =
+            group.count > 1
+              ? group.matches.map((item) => item.word).join(", ")
+              : undefined;
+          return (
+            <li
+              key={group.key}
+              title={formsTitle}
+              className="px-4 py-4 transition hover:bg-stone-50/70 dark:hover:bg-stone-800/50 sm:px-6"
+            >
+              <div className="min-w-0">
+                <p className="break-words text-lg font-semibold tracking-tight text-stone-900 dark:text-stone-100">
+                  {match.word}
+                  {group.count > 1 ? (
+                    <span
+                      aria-label={`${group.count} formes : ${formsTitle}`}
+                      className="ml-1.5 align-middle text-sm font-medium text-stone-500 dark:text-stone-400"
+                    >
+                      ×{group.count}
+                    </span>
+                  ) : null}
+                </p>
+                <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
+                  <span className="font-mono text-stone-600 dark:text-stone-400">
+                    {renderPhonWithMatch(match.phon, match.matched, result.mode)}
+                  </span>
+                  <span aria-hidden="true" className="px-1.5">
+                    ·
+                  </span>
+                  {formatSyllables(match.syllables)}
+                </p>
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </>
   );

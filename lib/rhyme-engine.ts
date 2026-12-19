@@ -15,6 +15,7 @@ export type RhymeSearchStatus =
 export interface RhymeMatch extends DictionaryEntry {
   matched: string;
   rhymeSyllables: number | null;
+  lemme?: string | null;
 }
 
 export interface RhymeSearchOptions {
@@ -422,6 +423,7 @@ export function searchRhymes(
       phon: candidate.entry.phon,
       syllables: candidate.entry.syllables,
       frequency: candidate.entry.frequency,
+      lemme: candidate.entry.lemme ?? null,
       matched: candidate.matched,
       rhymeSyllables: candidate.rhymeSyllables,
     }));

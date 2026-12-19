@@ -11,6 +11,7 @@ import { getRhymeKey } from "./rhyme-engine";
 import type { DictionaryEntry } from "./types";
 
 export const BLITZ_MAX_INPUT_LENGTH = 64;
+export const BLITZ_MIN_VALID_ANSWERS = 2;
 
 const BLITZ_WORD_PATTERN = /^[a-zà-öø-ÿœæ'-]+$/;
 
@@ -201,11 +202,13 @@ interface BlitzRhymeGroup {
 interface IndexedTarget {
   target: BlitzTarget;
   support: string;
+  group: BlitzRhymeGroup;
 }
 
 interface BlitzIndex {
   lookup: BlitzLookup;
-  targetsByRichness: Record<BlitzLevelNumber, readonly BlitzTarget[]>;
+  rhymeGroups: ReadonlyMap<string, BlitzRhymeGroup>;
+  targetsByRichness: Record<BlitzLevelNumber, readonly IndexedTarget[]>;
 }
 
 function addWordToPrefixMap(
@@ -222,10 +225,11 @@ function addWordToPrefixMap(
 }
 
 function buildRhymeGroups(
-  entries: readonly DictionaryEntry[],
+  lookup: BlitzLookup,
 ): ReadonlyMap<string, BlitzRhymeGroup> {
   const rawGroups = new Map<string, Map<string, Set<string>>>();
-  for (const entry of entries) {
+  for (const entries of lookup.exact.values()) {
+    const entry = chooseBestEntry(entries);
     const analysis = analyzeRhyme(entry.phon);
     if (analysis.rhymeKey === null) continue;
     let prefixes = rawGroups.get(analysis.rhymeKey);
@@ -251,28 +255,39 @@ function buildRhymeGroups(
   return groups;
 }
 
-function hasOtherWord(
-  words: ReadonlySet<string> | undefined,
-  targetWordKey: string,
-): boolean {
-  if (!words || words.size === 0) return false;
-  if (!words.has(targetWordKey)) return true;
-  return words.size > 1;
+function getRequiredSupportPrefix(
+  group: BlitzRhymeGroup,
+  support: string,
+  minRichness: BlitzLevelNumber,
+): string | null {
+  const requiredLength = minRichness - group.blockLength;
+  if (requiredLength <= 0) return "";
+  if (requiredLength > support.length) return null;
+  return support.slice(0, requiredLength);
 }
 
-function getMaxAvailableRichness(
+function getBaseAnswerCount(
+  group: BlitzRhymeGroup,
+  prefix: string,
+  targetWordKey: string,
+): number {
+  const words = group.prefixes.get(prefix);
+  if (!words) return 0;
+  return words.size - (words.has(targetWordKey) ? 1 : 0);
+}
+
+function hasMinimumAnswers(
   group: BlitzRhymeGroup,
   support: string,
   targetWordKey: string,
-): number {
-  if (!hasOtherWord(group.prefixes.get(""), targetWordKey)) return 0;
-  let maxSupport = 0;
-  for (let length = 1; length <= support.length; length += 1) {
-    const words = group.prefixes.get(support.slice(0, length));
-    if (!hasOtherWord(words, targetWordKey)) break;
-    maxSupport = length;
-  }
-  return group.blockLength + maxSupport;
+  minRichness: BlitzLevelNumber,
+): boolean {
+  const prefix = getRequiredSupportPrefix(group, support, minRichness);
+  if (prefix === null) return false;
+  return (
+    getBaseAnswerCount(group, prefix, targetWordKey) >=
+    BLITZ_MIN_VALID_ANSWERS
+  );
 }
 
 function buildIndex(
@@ -280,7 +295,10 @@ function buildIndex(
   answerEntries: readonly DictionaryEntry[],
 ): BlitzIndex {
   const lookup = buildLookup(answerEntries);
-  const targetsByWord = new Map<string, IndexedTarget>();
+  const targetsByWord = new Map<
+    string,
+    Pick<IndexedTarget, "target" | "support">
+  >();
   for (const entry of targetEntries) {
     const wordKey = normalizeWord(entry.word);
     if (targetsByWord.has(wordKey)) continue;
@@ -305,8 +323,8 @@ function buildIndex(
     });
   }
 
-  const rhymeGroups = buildRhymeGroups(answerEntries);
-  const targetsByRichness: Record<BlitzLevelNumber, BlitzTarget[]> = {
+  const rhymeGroups = buildRhymeGroups(lookup);
+  const targetsByRichness: Record<BlitzLevelNumber, IndexedTarget[]> = {
     1: [],
     2: [],
     3: [],
@@ -315,19 +333,24 @@ function buildIndex(
   for (const [wordKey, indexed] of targetsByWord) {
     const group = rhymeGroups.get(indexed.target.rhymeKey);
     if (!group) continue;
-    const maxRichness = getMaxAvailableRichness(
+    const indexedTarget: IndexedTarget = {
+      ...indexed,
       group,
-      indexed.support,
-      wordKey,
-    );
+    };
     for (const minRichness of [1, 2, 3, 4] as const) {
-      if (maxRichness >= minRichness) {
-        targetsByRichness[minRichness].push(indexed.target);
+      if (
+        hasMinimumAnswers(
+          group,
+          indexed.support,
+          wordKey,
+          minRichness,
+        )
+      ) {
+        targetsByRichness[minRichness].push(indexedTarget);
       }
     }
   }
-
-  return { lookup, targetsByRichness };
+  return { lookup, rhymeGroups, targetsByRichness };
 }
 
 const indexCache = new WeakMap<readonly DictionaryEntry[], BlitzIndex>();
@@ -378,6 +401,64 @@ function normalizeUsedKeys(keys: readonly string[] | undefined): Set<string> {
   return used;
 }
 
+interface ResolvedUsedWords {
+  wordKeys: Set<string>;
+  prefixCounts: Map<BlitzRhymeGroup, Map<string, number>>;
+}
+
+function incrementPrefixCount(
+  counts: Map<string, number>,
+  prefix: string,
+): void {
+  counts.set(prefix, (counts.get(prefix) ?? 0) + 1);
+}
+
+function resolveUsedWords(
+  index: BlitzIndex,
+  words: readonly string[] | undefined,
+): ResolvedUsedWords {
+  const wordKeys = normalizeUsedWords(words);
+  const prefixCounts = new Map<BlitzRhymeGroup, Map<string, number>>();
+  const seenAnswerKeys = new Set<string>();
+  for (const word of [...wordKeys]) {
+    const selected = findBlitzEntry(index.lookup, word);
+    if (!selected) continue;
+    const answerKey = normalizeWord(selected.word);
+    wordKeys.add(answerKey);
+    if (seenAnswerKeys.has(answerKey)) continue;
+    seenAnswerKeys.add(answerKey);
+    const analysis = analyzeRhyme(selected.phon);
+    if (analysis.rhymeKey === null) continue;
+    const group = index.rhymeGroups.get(analysis.rhymeKey);
+    if (!group) continue;
+    let counts = prefixCounts.get(group);
+    if (!counts) {
+      counts = new Map<string, number>();
+      prefixCounts.set(group, counts);
+    }
+    const support = analysis.support.join("");
+    if (group.prefixes.has("")) incrementPrefixCount(counts, "");
+    for (let length = 1; length <= support.length; length += 1) {
+      const prefix = support.slice(0, length);
+      if (group.prefixes.has(prefix)) incrementPrefixCount(counts, prefix);
+    }
+  }
+  return { wordKeys, prefixCounts };
+}
+
+function getAvailableAnswerCount(
+  indexed: IndexedTarget,
+  prefix: string,
+  prefixCounts: ReadonlyMap<BlitzRhymeGroup, ReadonlyMap<string, number>>,
+): number {
+  const words = indexed.group.prefixes.get(prefix);
+  if (!words) return 0;
+  const targetWordKey = normalizeWord(indexed.target.word);
+  const targetCount = words.has(targetWordKey) ? 1 : 0;
+  const usedCount = prefixCounts.get(indexed.group)?.get(prefix) ?? 0;
+  return words.size - targetCount - usedCount;
+}
+
 function drawFromIndex(
   index: BlitzIndex,
   minRichness: BlitzLevelNumber,
@@ -386,16 +467,26 @@ function drawFromIndex(
 ): BlitzTarget | null {
   const pool = index.targetsByRichness[minRichness];
   if (pool.length === 0) return null;
-  const usedWords = normalizeUsedWords(exclusions.usedTargetWords);
+  const used = resolveUsedWords(index, exclusions.usedTargetWords);
   const usedKeys = normalizeUsedKeys(exclusions.usedRhymeKeys);
 
-  const unusedWords = pool.filter(
-    (target) => !usedWords.has(normalizeWord(target.word)),
-  );
-  const fresh = unusedWords.filter((target) => !usedKeys.has(target.rhymeKey));
-  if (fresh.length > 0) return { ...pickRandom(fresh, rng) };
-  if (unusedWords.length > 0) return { ...pickRandom(unusedWords, rng) };
-  return null;
+  const candidates = pool.filter((indexed) => {
+    const targetWordKey = normalizeWord(indexed.target.word);
+    if (used.wordKeys.has(targetWordKey)) return false;
+    if (usedKeys.has(indexed.target.rhymeKey)) return false;
+    const prefix = getRequiredSupportPrefix(
+      indexed.group,
+      indexed.support,
+      minRichness,
+    );
+    if (prefix === null) return false;
+    return (
+      getAvailableAnswerCount(indexed, prefix, used.prefixCounts) >=
+      BLITZ_MIN_VALID_ANSWERS
+    );
+  });
+  if (candidates.length === 0) return null;
+  return { ...pickRandom(candidates, rng).target };
 }
 
 export function getBlitzTargetPool(
@@ -403,7 +494,9 @@ export function getBlitzTargetPool(
   minRichness: BlitzLevelNumber,
 ): readonly BlitzTarget[] {
   if (!isValidBlitzMinRichness(minRichness)) return [];
-  return getBlitzIndex(entries).targetsByRichness[minRichness];
+  return getBlitzIndex(entries).targetsByRichness[minRichness].map(
+    (indexed) => indexed.target,
+  );
 }
 
 export function drawBlitzTarget(

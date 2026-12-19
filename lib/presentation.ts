@@ -1,3 +1,4 @@
+import { normalizeWord } from "./normalize";
 import { tokenizePhonemes } from "./phonetics";
 import type { RhymeMatch, RhymeMode } from "./rhyme-engine";
 
@@ -106,6 +107,41 @@ export function sortRhymeMatchesBySelection(
         a.order - b.order,
     )
     .map((entry) => entry.match);
+}
+
+export interface RhymeMatchGroup {
+  key: string;
+  representative: RhymeMatch;
+  matches: readonly RhymeMatch[];
+  count: number;
+}
+
+export function groupRhymeMatches(
+  matches: readonly RhymeMatch[],
+): RhymeMatchGroup[] {
+  const groups = new Map<string, RhymeMatch[]>();
+  for (const match of matches) {
+    const lemma =
+      typeof match.lemme === "string" && match.lemme.trim().length > 0
+        ? normalizeWord(match.lemme)
+        : null;
+    const key =
+      lemma === null
+        ? `word:${normalizeWord(match.word)}\u0000phon:${match.phon}`
+        : `phon:${match.phon}\u0000lemme:${lemma}`;
+    const existing = groups.get(key);
+    if (existing) {
+      existing.push(match);
+    } else {
+      groups.set(key, [match]);
+    }
+  }
+  return Array.from(groups.entries()).map(([key, groupMatches]) => ({
+    key,
+    representative: groupMatches[0],
+    matches: groupMatches,
+    count: groupMatches.length,
+  }));
 }
 
 export function buildSearchUrl({

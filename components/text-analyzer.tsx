@@ -781,7 +781,7 @@ export function TextAnalyzer() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [activeWordId, setActiveWordId] = useState<string | null>(null);
   const [menuLeftOffset, setMenuLeftOffset] = useState(0);
-  const [includeWeakRhymes, setIncludeWeakRhymes] = useState(false);
+  const [includeWeakRhymes, setIncludeWeakRhymes] = useState(true);
   const [showSoundDevices, setShowSoundDevices] = useState(false);
   const [estimatedWords, setEstimatedWords] = useState<string[]>([]);
   const [estimationOriginals, setEstimationOriginals] = useState<
