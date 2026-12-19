@@ -69,10 +69,36 @@ function parseStrictNumber(raw: string | undefined): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
+function parseOptionalText(raw: string | undefined): string | null {
+  if (raw === undefined) return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed.normalize("NFC") : null;
+}
+
 function compareStrings(a: string, b: string): number {
   if (a < b) return -1;
   if (a > b) return 1;
   return 0;
+}
+
+function shouldReplaceDuplicate(
+  existing: DictionaryEntry,
+  candidate: DictionaryEntry,
+): boolean {
+  if (candidate.frequency !== existing.frequency) {
+    return candidate.frequency > existing.frequency;
+  }
+  const existingHasCgram = existing.cgram ? 1 : 0;
+  const candidateHasCgram = candidate.cgram ? 1 : 0;
+  if (existingHasCgram !== candidateHasCgram) {
+    return candidateHasCgram > existingHasCgram;
+  }
+  return (
+    compareStrings(
+      `${candidate.cgram ?? ""}\u0000${candidate.lemme ?? ""}`,
+      `${existing.cgram ?? ""}\u0000${existing.lemme ?? ""}`,
+    ) < 0
+  );
 }
 
 function compareEntries(a: DictionaryEntry, b: DictionaryEntry): number {
@@ -96,8 +122,8 @@ function finalizeEntries(
     const existing = byStrictKey.get(key);
     if (existing) {
       duplicateRows += 1;
-      if (candidate.frequency > existing.frequency) {
-        existing.frequency = candidate.frequency;
+      if (shouldReplaceDuplicate(existing, candidate)) {
+        byStrictKey.set(key, { ...candidate });
       }
     } else {
       byStrictKey.set(key, { ...candidate });
@@ -148,6 +174,8 @@ export function parseLexiqueTsv(content: string): BuildResult {
   const phonIndex = columnPositions.get("phon")!;
   const syllablesIndex = columnPositions.get("nbsyll")!;
   const frequencyIndex = columnPositions.get("freqlemfilms2")!;
+  const cgramIndex = columnPositions.get("cgram");
+  const lemmeIndex = columnPositions.get("lemme");
 
   const candidates: DictionaryEntry[] = [];
   let totalRows = 0;
@@ -192,7 +220,18 @@ export function parseLexiqueTsv(content: string): BuildResult {
       continue;
     }
 
-    const entry: DictionaryEntry = { word, phon, syllables, frequency };
+    const cgram =
+      cgramIndex === undefined ? null : parseOptionalText(cells[cgramIndex]);
+    const lemme =
+      lemmeIndex === undefined ? null : parseOptionalText(cells[lemmeIndex]);
+    const entry: DictionaryEntry = {
+      word,
+      phon,
+      syllables,
+      frequency,
+      cgram,
+      lemme,
+    };
     if (!passesFilters(entry)) {
       filteredRows += 1;
       continue;
@@ -240,6 +279,20 @@ export function parseDemoJson(content: string): BuildResult {
       continue;
     }
 
+    const rawCgram = record.cgram;
+    const rawLemme = record.lemme;
+    if (
+      (rawCgram !== undefined &&
+        rawCgram !== null &&
+        typeof rawCgram !== "string") ||
+      (rawLemme !== undefined &&
+        rawLemme !== null &&
+        typeof rawLemme !== "string")
+    ) {
+      invalidRows += 1;
+      continue;
+    }
+
     const word = normalizeWord(record.word);
     const phon = record.phon.trim().normalize("NFC");
     const syllables = record.syllables;
@@ -256,7 +309,18 @@ export function parseDemoJson(content: string): BuildResult {
       continue;
     }
 
-    const entry: DictionaryEntry = { word, phon, syllables, frequency };
+    const cgram =
+      typeof rawCgram === "string" ? parseOptionalText(rawCgram) : null;
+    const lemme =
+      typeof rawLemme === "string" ? parseOptionalText(rawLemme) : null;
+    const entry: DictionaryEntry = {
+      word,
+      phon,
+      syllables,
+      frequency,
+      cgram,
+      lemme,
+    };
     if (!passesFilters(entry)) {
       filteredRows += 1;
       continue;

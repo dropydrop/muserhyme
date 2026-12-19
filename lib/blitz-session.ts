@@ -1,8 +1,8 @@
 import { normalizeWord } from "./normalize";
 
 export const BLITZ_INITIAL_TIME_MS = 20_000;
-export const BLITZ_CORRECT_BONUS_MS = 3_000;
-export const BLITZ_WRONG_PENALTY_MS = 2_000;
+export const BLITZ_CORRECT_BONUS_MS = 4_000;
+export const BLITZ_WRONG_PENALTY_MS = 1_000;
 export const BLITZ_FEEDBACK_DURATION_MS = 300;
 export const BLITZ_MAX_RICHNESS = 4;
 

@@ -73,13 +73,14 @@ function parseFreestyleDraw(payload: unknown): FreestyleDraw {
 
 async function requestFreestyleWord(
   request: FreestyleDrawRequest,
+  usedWords: readonly string[],
 ): Promise<FreestyleDraw> {
   let response: Response;
   try {
     response = await fetch("/api/freestyle/next", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
+      body: JSON.stringify({ ...request, usedWords }),
     });
   } catch {
     throw new Error("Impossible de contacter le serveur.");
@@ -119,8 +120,20 @@ export function FreestyleClient() {
   const [loading, setLoading] = useState(true);
   const [nextLoading, setNextLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [usedWords, setUsedWords] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const operationRef = useRef(0);
   const historyIdRef = useRef(0);
+  const usedWordsRef = useRef<Set<string>>(new Set());
+
+  const rememberDrawnWord = useCallback((word: string) => {
+    if (usedWordsRef.current.has(word)) return;
+    const next = new Set(usedWordsRef.current);
+    next.add(word);
+    usedWordsRef.current = next;
+    setUsedWords(next);
+  }, []);
 
   const fetchNextFor = useCallback(
     async (
@@ -132,8 +145,11 @@ export function FreestyleClient() {
       setNext(null);
       setError(null);
       try {
-        const nextDraw = await requestFreestyleWord(request);
+        const nextDraw = await requestFreestyleWord(request, [
+          ...usedWordsRef.current,
+        ]);
         if (operation !== operationRef.current) return;
+        rememberDrawnWord(nextDraw.word.word);
         const display = { id: ++historyIdRef.current, draw: nextDraw };
         setNext(display);
         setHistory((previous) =>
@@ -153,7 +169,7 @@ export function FreestyleClient() {
         if (operation === operationRef.current) setNextLoading(false);
       }
     },
-    [],
+    [rememberDrawnWord],
   );
 
   const loadNewPair = useCallback(
@@ -166,8 +182,11 @@ export function FreestyleClient() {
       setNext(null);
       setWordStartedAt(null);
       try {
-        const first = await requestFreestyleWord(request);
+        const first = await requestFreestyleWord(request, [
+          ...usedWordsRef.current,
+        ]);
         if (operation !== operationRef.current) return;
+        rememberDrawnWord(first.word.word);
         const display = { id: ++historyIdRef.current, draw: first };
         const timestamp = Date.now();
         setCurrent(display);
@@ -192,7 +211,7 @@ export function FreestyleClient() {
         setLoading(false);
       }
     },
-    [fetchNextFor],
+    [fetchNextFor, rememberDrawnWord],
   );
 
   const advance = useCallback(() => {
@@ -413,9 +432,14 @@ export function FreestyleClient() {
       ) : null}
 
       <div>
-        <h2 className="text-xs font-medium uppercase tracking-[0.18em] text-stone-500 dark:text-stone-400">
-          10 derniers mots
-        </h2>
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-xs font-medium uppercase tracking-[0.18em] text-stone-500 dark:text-stone-400">
+            10 derniers mots
+          </h2>
+          <span className="text-xs text-stone-500 dark:text-stone-400">
+            {usedWords.size} mots uniques tirés
+          </span>
+        </div>
         {history.length > 0 ? (
           <ol
             aria-label="Historique des dix derniers mots"

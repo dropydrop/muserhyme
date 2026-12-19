@@ -3,6 +3,8 @@ export interface DictionaryEntry {
   phon: string;
   syllables: number;
   frequency: number;
+  cgram?: string | null;
+  lemme?: string | null;
 }
 
 export type DictionarySource = "lexique" | "demo";

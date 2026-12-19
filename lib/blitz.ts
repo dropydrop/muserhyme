@@ -342,14 +342,22 @@ function getBlitzIndex(entries: readonly DictionaryEntry[]): BlitzIndex {
 
 let dictionaryIndexPromise: Promise<BlitzIndex> | null = null;
 
+function startDictionaryIndex(): Promise<BlitzIndex> {
+  const promise = loadDictionary()
+    .then(({ entries }) => buildIndex(buildBlitzPool(entries), entries))
+    .catch((error: unknown) => {
+      dictionaryIndexPromise = null;
+      throw error;
+    });
+  void promise.catch(() => undefined);
+  return promise;
+}
+
+dictionaryIndexPromise = startDictionaryIndex();
+
 function getBlitzDictionaryIndex(): Promise<BlitzIndex> {
   if (!dictionaryIndexPromise) {
-    dictionaryIndexPromise = loadDictionary()
-      .then(({ entries }) => buildIndex(buildBlitzPool(entries), entries))
-      .catch((error: unknown) => {
-        dictionaryIndexPromise = null;
-        throw error;
-      });
+    dictionaryIndexPromise = startDictionaryIndex();
   }
   return dictionaryIndexPromise;
 }

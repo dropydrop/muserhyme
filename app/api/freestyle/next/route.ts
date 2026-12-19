@@ -1,16 +1,41 @@
-import { loadDictionary } from "../../../../lib/dictionary";
 import {
   drawFreestyleFirst,
   drawFreestyleSecond,
-  getFreestyleCandidates,
 } from "../../../../lib/freestyle";
+import { getFreestyleDictionaryPool } from "../../../../lib/freestyle-pool";
+
+const MAX_USED_WORDS = 10_000;
+const MAX_USED_WORD_LENGTH = 64;
 
 interface FreestylePayload {
   context?: unknown;
   firstWord?: unknown;
+  usedWords?: unknown;
 }
 
 export const runtime = "nodejs";
+
+function parseUsedWords(value: unknown): string[] | string {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    return "Le champ « usedWords » doit être un tableau de chaînes.";
+  }
+  if (value.length > MAX_USED_WORDS) {
+    return `Le champ « usedWords » dépasse la limite de ${MAX_USED_WORDS} éléments.`;
+  }
+  const result: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") {
+      return "Le champ « usedWords » doit contenir uniquement des chaînes.";
+    }
+    const trimmed = item.trim();
+    if (trimmed.length === 0 || trimmed.length > MAX_USED_WORD_LENGTH) {
+      return "Le champ « usedWords » contient une chaîne vide ou trop longue.";
+    }
+    result.push(trimmed);
+  }
+  return result;
+}
 
 export async function POST(request: Request): Promise<Response> {
   let body: unknown;
@@ -30,7 +55,8 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const { context, firstWord } = body as FreestylePayload;
+  const { context, firstWord, usedWords: rawUsedWords } =
+    body as FreestylePayload;
   if (context !== "first" && context !== "second") {
     return Response.json(
       { error: "Le champ « context » doit valoir « first » ou « second »." },
@@ -52,9 +78,14 @@ export async function POST(request: Request): Promise<Response> {
     normalizedFirstWord = firstWord.trim();
   }
 
+  const usedWords = parseUsedWords(rawUsedWords);
+  if (typeof usedWords === "string") {
+    return Response.json({ error: usedWords }, { status: 400 });
+  }
+
   try {
-    const dictionary = await loadDictionary();
-    if (getFreestyleCandidates(dictionary.entries).length === 0) {
+    const pool = await getFreestyleDictionaryPool();
+    if (pool.length === 0) {
       return Response.json(
         { error: "Aucun mot éligible n’est disponible pour le freestyle." },
         { status: 500 },
@@ -63,13 +94,18 @@ export async function POST(request: Request): Promise<Response> {
 
     const draw =
       context === "first"
-        ? drawFreestyleFirst(dictionary.entries)
-        : drawFreestyleSecond(dictionary.entries, normalizedFirstWord ?? "");
+        ? drawFreestyleFirst(pool, Math.random, usedWords)
+        : drawFreestyleSecond(
+            pool,
+            normalizedFirstWord ?? "",
+            Math.random,
+            usedWords,
+          );
     if (!draw) {
       return Response.json(
         {
           error:
-            "Le champ « firstWord » doit correspondre à un mot éligible du dictionnaire.",
+            "Le champ « firstWord » doit correspondre à un mot éligible du pool freestyle.",
         },
         { status: 400 },
       );

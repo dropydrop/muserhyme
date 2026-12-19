@@ -20,7 +20,13 @@ function isDictionaryEntry(value: unknown): value is DictionaryEntry {
     entry.syllables >= 1 &&
     typeof entry.frequency === "number" &&
     Number.isFinite(entry.frequency) &&
-    entry.frequency >= 0
+    entry.frequency >= 0 &&
+    (entry.cgram === undefined ||
+      entry.cgram === null ||
+      typeof entry.cgram === "string") &&
+    (entry.lemme === undefined ||
+      entry.lemme === null ||
+      typeof entry.lemme === "string")
   );
 }
 
@@ -44,12 +50,15 @@ async function readDictionaryEntries(filePath: string): Promise<DictionaryEntry[
     if (!isDictionaryEntry(value)) {
       throw new Error(`Entrée invalide à l'index ${index} dans ${filePath}`);
     }
-    entries.push({
+    const loaded: DictionaryEntry = {
       word: value.word,
       phon: value.phon,
       syllables: value.syllables,
       frequency: value.frequency,
-    });
+    };
+    if (value.cgram !== undefined) loaded.cgram = value.cgram;
+    if (value.lemme !== undefined) loaded.lemme = value.lemme;
+    entries.push(loaded);
   }
   return entries;
 }
