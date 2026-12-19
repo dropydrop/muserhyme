@@ -50,11 +50,16 @@ interface PhonAnalysis {
   rhymeSyllables: number | null;
 }
 
+interface TargetAnalysis extends PhonAnalysis {
+  syllables: number;
+}
+
 interface CandidateMatch {
   entry: DictionaryEntry;
   matched: string;
   exact: number;
   richness: number;
+  score: number | null;
   rhymeSyllables: number | null;
 }
 
@@ -252,9 +257,32 @@ function evaluatePair(
   };
 }
 
+const RHYME_RICHNESS_WEIGHT = 0.4;
+const RHYME_FREQUENCY_WEIGHT = 0.5;
+const RHYME_SYLLABLE_BONUS = 0.8;
+
+function getRhymeScore(
+  richness: number,
+  frequency: number,
+  syllables: number,
+  targetSyllables: number,
+): number {
+  const safeFrequency =
+    Number.isFinite(frequency) && frequency > 0 ? frequency : 0;
+  return (
+    RHYME_RICHNESS_WEIGHT * richness +
+    RHYME_FREQUENCY_WEIGHT * Math.log10(1 + safeFrequency) +
+    (syllables === targetSyllables ? RHYME_SYLLABLE_BONUS : 0)
+  );
+}
+
 function compareCandidates(a: CandidateMatch, b: CandidateMatch): number {
   if (a.exact !== b.exact) return b.exact - a.exact;
-  if (a.richness !== b.richness) return b.richness - a.richness;
+  if (a.score !== null && b.score !== null) {
+    if (a.score !== b.score) return b.score - a.score;
+  } else if (a.richness !== b.richness) {
+    return b.richness - a.richness;
+  }
   if (a.entry.frequency !== b.entry.frequency) {
     return b.entry.frequency - a.entry.frequency;
   }
@@ -327,10 +355,13 @@ export function searchRhymes(
     );
   }
 
-  const targetAnalyses: PhonAnalysis[] = [];
+  const targetAnalyses: TargetAnalysis[] = [];
   for (const entry of entries) {
     if (entry.word === normalizedQuery) {
-      targetAnalyses.push(analyzePhone(entry.phon));
+      targetAnalyses.push({
+        ...analyzePhone(entry.phon),
+        syllables: entry.syllables,
+      });
     }
   }
 
@@ -358,6 +389,7 @@ export function searchRhymes(
   }
 
   const targetPhon = usableTargets[0].phon;
+  const targetSyllables = usableTargets[0].syllables;
   const candidates: CandidateMatch[] = [];
   for (const entry of entries) {
     if (entry.word === normalizedQuery) continue;
@@ -398,6 +430,15 @@ export function searchRhymes(
       matched: bestMatch.matched,
       exact: bestExact,
       richness: bestMatch.richness,
+      score:
+        options.mode === "rimes"
+          ? getRhymeScore(
+              bestMatch.richness,
+              entry.frequency,
+              entry.syllables,
+              targetSyllables,
+            )
+          : null,
       rhymeSyllables:
         options.mode === "rimes" ? analysis.rhymeSyllables : null,
     });

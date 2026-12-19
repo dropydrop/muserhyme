@@ -118,7 +118,7 @@ function finalizeEntries(
   let duplicateRows = 0;
 
   for (const candidate of candidates) {
-    const key = `${candidate.word}\u0000${candidate.phon}\u0000${candidate.syllables}`;
+    const key = `${candidate.word}\u0000${candidate.phon}\u0000${candidate.syllables}\u0000${candidate.cgram ?? ""}`;
     const existing = byStrictKey.get(key);
     if (existing) {
       duplicateRows += 1;

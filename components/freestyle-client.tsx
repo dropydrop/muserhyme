@@ -321,12 +321,9 @@ export function FreestyleClient() {
         {currentDraw ? (
           <div aria-live="polite" aria-atomic="true">
             <p className="text-xs font-medium uppercase tracking-[0.18em] text-stone-500 dark:text-stone-400">
-              {currentDraw.context === "first" ? "Mot 1" : "Mot 2"}
-              {currentDraw.context === "second"
-                ? currentDraw.fallback
-                  ? " · non rimant"
-                  : ` · rime avec « ${currentDraw.rhymesWith} »`
-                : " · début de paire"}
+              {currentDraw.context === "first"
+                ? "Mot 1 · début de paire"
+                : `Mot 2 · rime avec « ${currentDraw.rhymesWith} »`}
             </p>
             <p className="mt-3 break-words text-4xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-6xl">
               {currentDraw.word.word}
@@ -370,11 +367,7 @@ export function FreestyleClient() {
               <span className="font-mono text-xs text-stone-600 dark:text-stone-300">
                 clé {nextDraw.word.rhymeKey}
               </span>
-              {nextDraw.fallback ? (
-                <span className="text-xs text-stone-500 dark:text-stone-400">
-                  non rimant
-                </span>
-              ) : nextDraw.rhymes && nextDraw.rhymesWith ? (
+              {nextDraw.rhymes && nextDraw.rhymesWith ? (
                 <span className="text-xs text-stone-500 dark:text-stone-400">
                   rime avec « {nextDraw.rhymesWith} »
                 </span>

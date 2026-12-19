@@ -284,6 +284,57 @@ function normalizeUsedWords(words: readonly string[]): Set<string> {
   return used;
 }
 
+export function findFreestyleWord(
+  candidates: readonly FreestyleWord[],
+  word: string,
+): FreestyleWord | null {
+  return candidates.find((candidate) => sameWord(candidate.word, word)) ?? null;
+}
+
+function getRhymeFamily(
+  candidates: readonly FreestyleWord[],
+  first: FreestyleWord,
+): readonly FreestyleWord[] {
+  return candidates.filter(
+    (candidate) =>
+      candidate.rhymeKey === first.rhymeKey &&
+      !sameWord(candidate.word, first.word),
+  );
+}
+
+export function getFreestyleRhymeCandidates(
+  candidates: readonly FreestyleWord[],
+  firstWord: string,
+): readonly FreestyleWord[] {
+  const first = findFreestyleWord(candidates, firstWord);
+  if (!first) return [];
+  return getRhymeFamily(candidates, first);
+}
+
+export function getFreestyleEligibleTargets(
+  candidates: readonly FreestyleWord[],
+): readonly FreestyleWord[] {
+  const familyWordsByKey = new Map<string, Set<string>>();
+  for (const candidate of candidates) {
+    if (!candidate.rhymeKey) continue;
+    let words = familyWordsByKey.get(candidate.rhymeKey);
+    if (!words) {
+      words = new Set<string>();
+      familyWordsByKey.set(candidate.rhymeKey, words);
+    }
+    words.add(normalizeKey(candidate.word));
+  }
+  return candidates.filter((candidate) => {
+    if (!candidate.rhymeKey) return false;
+    const familyWords = familyWordsByKey.get(candidate.rhymeKey);
+    return (
+      familyWords !== undefined &&
+      familyWords.size >= 2 &&
+      familyWords.has(normalizeKey(candidate.word))
+    );
+  });
+}
+
 export function pickRandom<T>(items: readonly T[], rng: () => number): T {
   const raw = rng();
   const safe = Number.isFinite(raw) ? Math.min(Math.max(raw, 0), 0.999999999) : 0;
@@ -295,12 +346,13 @@ export function drawFreestyleFirst(
   rng: () => number = Math.random,
   usedWords: readonly string[] = [],
 ): FreestyleDraw | null {
-  if (candidates.length === 0) return null;
+  const eligible = getFreestyleEligibleTargets(candidates);
+  if (eligible.length === 0) return null;
   const used = normalizeUsedWords(usedWords);
-  const unused = candidates.filter(
+  const unused = eligible.filter(
     (candidate) => !used.has(normalizeKey(candidate.word)),
   );
-  const pool = unused.length > 0 ? unused : candidates;
+  const pool = unused.length > 0 ? unused : eligible;
   return {
     context: "first",
     word: pickRandom(pool, rng),
@@ -316,63 +368,22 @@ export function drawFreestyleSecond(
   rng: () => number = Math.random,
   usedWords: readonly string[] = [],
 ): FreestyleDraw | null {
-  if (candidates.length === 0) return null;
-  const first = candidates.find((candidate) =>
-    sameWord(candidate.word, firstWord),
-  );
+  const first = findFreestyleWord(candidates, firstWord);
   if (!first) return null;
 
+  const family = getRhymeFamily(candidates, first);
+  if (family.length === 0) return null;
+
   const used = normalizeUsedWords(usedWords);
-  const family = candidates.filter(
-    (candidate) =>
-      candidate.rhymeKey === first.rhymeKey &&
-      !sameWord(candidate.word, first.word),
-  );
   const unusedFamily = family.filter(
     (candidate) => !used.has(normalizeKey(candidate.word)),
   );
-  if (unusedFamily.length > 0) {
-    return {
-      context: "second",
-      word: pickRandom(unusedFamily, rng),
-      rhymesWith: first.word,
-      rhymes: true,
-      fallback: false,
-    };
-  }
-
-  const independent = candidates.filter(
-    (candidate) => !sameWord(candidate.word, first.word),
-  );
-  const unusedIndependent = independent.filter(
-    (candidate) => !used.has(normalizeKey(candidate.word)),
-  );
-  if (unusedIndependent.length > 0) {
-    return {
-      context: "second",
-      word: pickRandom(unusedIndependent, rng),
-      rhymesWith: first.word,
-      rhymes: false,
-      fallback: true,
-    };
-  }
-
-  if (family.length > 0) {
-    return {
-      context: "second",
-      word: pickRandom(family, rng),
-      rhymesWith: first.word,
-      rhymes: true,
-      fallback: false,
-    };
-  }
-
-  const pool = independent.length > 0 ? independent : candidates;
+  const pool = unusedFamily.length > 0 ? unusedFamily : family;
   return {
     context: "second",
     word: pickRandom(pool, rng),
     rhymesWith: first.word,
-    rhymes: false,
-    fallback: true,
+    rhymes: true,
+    fallback: false,
   };
 }

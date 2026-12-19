@@ -1,6 +1,7 @@
 import {
   drawFreestyleFirst,
   drawFreestyleSecond,
+  findFreestyleWord,
 } from "../../../../lib/freestyle";
 import { getFreestyleDictionaryPool } from "../../../../lib/freestyle-pool";
 
@@ -85,12 +86,6 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const pool = await getFreestyleDictionaryPool();
-    if (pool.length === 0) {
-      return Response.json(
-        { error: "Aucun mot éligible n’est disponible pour le freestyle." },
-        { status: 500 },
-      );
-    }
 
     const draw =
       context === "first"
@@ -102,12 +97,25 @@ export async function POST(request: Request): Promise<Response> {
             usedWords,
           );
     if (!draw) {
+      if (
+        context === "second" &&
+        findFreestyleWord(pool, normalizedFirstWord ?? "") === null
+      ) {
+        return Response.json(
+          {
+            error:
+              "Le champ « firstWord » doit correspondre à un mot éligible du pool freestyle.",
+          },
+          { status: 400 },
+        );
+      }
       return Response.json(
         {
           error:
-            "Le champ « firstWord » doit correspondre à un mot éligible du pool freestyle.",
+            "Le pool Freestyle est épuisé : aucune paire rimante n’est disponible.",
+          code: "freestyle_pool_empty",
         },
-        { status: 400 },
+        { status: 409 },
       );
     }
     return Response.json(draw);
