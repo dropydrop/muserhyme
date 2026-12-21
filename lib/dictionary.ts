@@ -48,7 +48,10 @@ async function readDictionaryEntries(filePath: string): Promise<DictionaryEntry[
   for (let index = 0; index < parsed.length; index++) {
     const value = parsed[index];
     if (!isDictionaryEntry(value)) {
-      throw new Error(`Entrée invalide à l'index ${index} dans ${filePath}`);
+      console.warn(
+        `Entrée invalide ignorée à l'index ${index} dans ${filePath}.`,
+      );
+      continue;
     }
     const loaded: DictionaryEntry = {
       word: value.word,
@@ -59,6 +62,9 @@ async function readDictionaryEntries(filePath: string): Promise<DictionaryEntry[
     if (value.cgram !== undefined) loaded.cgram = value.cgram;
     if (value.lemme !== undefined) loaded.lemme = value.lemme;
     entries.push(loaded);
+  }
+  if (entries.length === 0) {
+    throw new Error(`Le fichier ${filePath} ne contient aucune entrée valide`);
   }
   return entries;
 }
@@ -86,8 +92,11 @@ export async function loadDictionaryFrom(dataDir: string): Promise<LoadedDiction
     const entries = await readDictionaryEntries(dictionaryPath);
     const metaSource = await readMetaSource(metaPath);
     return { entries, source: metaSource ?? "lexique" };
-  } catch {
-    // Le JSON complet est absent ou illisible : on tente le dictionnaire de démonstration.
+  } catch (error) {
+    console.warn(
+      "Dictionnaire complet absent ou illisible : utilisation du dictionnaire de démonstration.",
+      error,
+    );
   }
 
   try {

@@ -329,6 +329,51 @@ function WordMenu({
     !prefixKnown;
 
   useEffect(() => {
+    const menu = menuRef.current;
+    if (!menu) return;
+
+    function getFocusableElements(): HTMLElement[] {
+      return Array.from(
+        menu!.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter(
+        (element) =>
+          !element.hasAttribute("hidden") &&
+          element.getAttribute("aria-hidden") !== "true" &&
+          element.getClientRects().length > 0,
+      );
+    }
+
+    const focusable = getFocusableElements();
+    focusable[0]?.focus();
+
+    function handleTabKey(event: KeyboardEvent) {
+      if (event.key !== "Tab") return;
+      const elements = getFocusableElements();
+      if (elements.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = elements[0];
+      const last = elements[elements.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !menu!.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    menu.addEventListener("keydown", handleTabKey);
+    return () => menu.removeEventListener("keydown", handleTabKey);
+  }, [menuRef]);
+
+  useEffect(() => {
     if (!word.known) return;
 
     const controller = new AbortController();
@@ -485,6 +530,7 @@ function WordMenu({
     <div
       ref={menuRef}
       role="dialog"
+      aria-modal="true"
       aria-label={`Remplacer ${word.raw}`}
       style={{ left: leftOffset }}
       className="absolute z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-stone-200 bg-white p-3 text-left font-normal text-stone-900 shadow-xl dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100"

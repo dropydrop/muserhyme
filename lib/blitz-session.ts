@@ -123,6 +123,13 @@ export function canSubmitBlitzAnswer(state: BlitzSessionState): boolean {
   return !state.validating;
 }
 
+export function canRecordBlitzAnswer(
+  state: BlitzSessionState,
+  now: number,
+): boolean {
+  return !isBlitzTimeUp(state.deadline, now);
+}
+
 export function clearBlitzFeedback(state: BlitzSessionState): BlitzSessionState {
   return { ...state, feedback: null };
 }

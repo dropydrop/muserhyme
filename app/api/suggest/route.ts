@@ -6,6 +6,8 @@ interface SuggestPayload {
   prefix?: unknown;
 }
 
+const MAX_SUGGEST_FIELD_LENGTH = 64;
+
 export async function POST(request: Request): Promise<Response> {
   let body: unknown;
   try {
@@ -31,9 +33,25 @@ export async function POST(request: Request): Promise<Response> {
       { status: 400 },
     );
   }
+  if (target.trim().length > MAX_SUGGEST_FIELD_LENGTH) {
+    return Response.json(
+      {
+        error: `Le champ « target » dépasse la limite de ${MAX_SUGGEST_FIELD_LENGTH} caractères.`,
+      },
+      { status: 400 },
+    );
+  }
   if (prefix !== undefined && typeof prefix !== "string") {
     return Response.json(
       { error: "Le champ « prefix » doit être une chaîne de caractères." },
+      { status: 400 },
+    );
+  }
+  if (typeof prefix === "string" && prefix.length > MAX_SUGGEST_FIELD_LENGTH) {
+    return Response.json(
+      {
+        error: `Le champ « prefix » dépasse la limite de ${MAX_SUGGEST_FIELD_LENGTH} caractères.`,
+      },
       { status: 400 },
     );
   }

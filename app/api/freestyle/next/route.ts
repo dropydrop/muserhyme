@@ -7,6 +7,7 @@ import { getFreestyleDictionaryPool } from "../../../../lib/freestyle-pool";
 
 const MAX_USED_WORDS = 10_000;
 const MAX_USED_WORD_LENGTH = 64;
+const MAX_FIRST_WORD_LENGTH = 64;
 
 interface FreestylePayload {
   context?: unknown;
@@ -77,6 +78,14 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
     normalizedFirstWord = firstWord.trim();
+    if (normalizedFirstWord.length > MAX_FIRST_WORD_LENGTH) {
+      return Response.json(
+        {
+          error: `Le champ « firstWord » dépasse la limite de ${MAX_FIRST_WORD_LENGTH} caractères.`,
+        },
+        { status: 400 },
+      );
+    }
   }
 
   const usedWords = parseUsedWords(rawUsedWords);

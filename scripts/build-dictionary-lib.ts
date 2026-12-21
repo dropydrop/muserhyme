@@ -348,6 +348,39 @@ async function fileExists(filePath: string): Promise<boolean> {
   }
 }
 
+function warnMissingCgram(
+  entries: readonly DictionaryEntry[],
+  sourceLabel: string,
+): void {
+  const missing = entries.filter((entry) => !entry.cgram).length;
+  if (missing > 0) {
+    console.warn(
+      `${missing} entrée(s) sans cgram dans ${sourceLabel}.`,
+    );
+  }
+}
+
+async function warnMissingCgramInExistingFile(
+  filePath: string,
+): Promise<void> {
+  try {
+    const content = await readFile(filePath, "utf8");
+    const parsed: unknown = JSON.parse(content);
+    if (!Array.isArray(parsed)) return;
+    const missing = parsed.filter(
+      (entry) =>
+        typeof entry === "object" &&
+        entry !== null &&
+        !(entry as { cgram?: unknown }).cgram,
+    ).length;
+    if (missing > 0) {
+      console.warn(`${missing} entrée(s) sans cgram dans ${filePath}.`);
+    }
+  } catch {
+    // Le dictionnaire existant est laissé intact ; l'absence de lecture n'est pas bloquante.
+  }
+}
+
 async function writeOutputs(
   dataDir: string,
   entries: DictionaryEntry[],
@@ -355,6 +388,7 @@ async function writeOutputs(
 ): Promise<{ outputPath: string; metaPath: string }> {
   const outputPath = path.join(dataDir, DICTIONARY_FILENAME);
   const metaPath = path.join(dataDir, DICTIONARY_META_FILENAME);
+  warnMissingCgram(entries, outputPath);
   const meta: DictionaryMeta = { source, entryCount: entries.length };
   await mkdir(dataDir, { recursive: true });
   await writeFile(outputPath, serializeDictionary(entries), "utf8");
@@ -377,6 +411,7 @@ export async function buildDictionaryFiles({
   }
 
   if (await fileExists(dictionaryPath)) {
+    await warnMissingCgramInExistingFile(dictionaryPath);
     return {
       status: "skipped-existing",
       outputPath: dictionaryPath,

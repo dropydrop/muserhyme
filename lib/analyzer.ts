@@ -1,3 +1,8 @@
+import {
+  findDictionaryEntry,
+  getDictionaryLookup,
+  type DictionaryLookup,
+} from "./dictionary-lookup";
 import { normalizeWord } from "./normalize";
 import { getPhonemeClass, tokenizePhonemes } from "./phonetics";
 import { getRhymeKey, searchRhymes } from "./rhyme-engine";
@@ -12,16 +17,24 @@ export const SOUND_DEVICE_GROUP_LIMIT_PER_LINE = SOUND_DEVICE_WORD_LIMIT_PER_TYP
 export const ASSONANCE_GROUP_LIMIT_PER_LINE = 4;
 export const ALLITERATION_GROUP_LIMIT_PER_LINE = 6;
 export const SOUND_DEVICE_LINE_WINDOW = 2;
+export const MAX_SOUND_DEVICE_WORDS = 2_000;
 export const WEAK_RHYME_KEYS: ReadonlySet<string> = new Set([
   "°",
   "e",
+  "E",
   "a",
   "i",
+  "o",
+  "u",
+  "y",
+  "2",
   "@",
   "§",
+  "5",
+  "1",
 ]);
 
-const WORD_PATTERN = /[a-zA-Zàâäéèêëïîôöùûüÿçœæ'-]+/g;
+const WORD_PATTERN = /[a-zA-Zàâäéèêëïîôöùûüÿçœæ'’‘-]+/g;
 const LETTER_PATTERN = /[a-zA-Zàâäéèêëïîôöùûüÿçœæ]/;
 const VOWEL_CHARACTERS = new Set(
   Array.from("aàâäeéèêëiîïoôöuùûüyÿœæ"),
@@ -249,105 +262,6 @@ export interface SuggestionResult {
   suggestions: RhymeSuggestion[];
   completions: RhymeSuggestion[];
   prefixKnown: boolean;
-}
-
-interface DictionaryLookup {
-  exact: Map<string, DictionaryEntry>;
-  folded: Map<string, DictionaryEntry[]>;
-  accentless: Map<string, DictionaryEntry[]>;
-}
-
-const LOOKUP_CACHE = new WeakMap<
-  readonly DictionaryEntry[],
-  DictionaryLookup
->();
-
-function addToEntryList(
-  map: Map<string, DictionaryEntry[]>,
-  key: string,
-  entry: DictionaryEntry,
-): void {
-  const existing = map.get(key);
-  if (existing) {
-    existing.push(entry);
-  } else {
-    map.set(key, [entry]);
-  }
-}
-
-function foldLigatures(value: string): string {
-  return value
-    .replace(/[œŒ]/g, "oe")
-    .replace(/[æÆ]/g, "ae");
-}
-
-function stripDiacritics(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .normalize("NFC");
-}
-
-function chooseBestEntry(entries: readonly DictionaryEntry[]): DictionaryEntry {
-  let best = entries[0];
-  for (const entry of entries.slice(1)) {
-    if (
-      entry.frequency > best.frequency ||
-      (entry.frequency === best.frequency && entry.word < best.word) ||
-      (entry.frequency === best.frequency &&
-        entry.word === best.word &&
-        entry.phon < best.phon)
-    ) {
-      best = entry;
-    }
-  }
-  return best;
-}
-
-function getDictionaryLookup(
-  entries: readonly DictionaryEntry[],
-): DictionaryLookup {
-  const cached = LOOKUP_CACHE.get(entries);
-  if (cached) return cached;
-
-  const exact = new Map<string, DictionaryEntry>();
-  const folded = new Map<string, DictionaryEntry[]>();
-  const accentless = new Map<string, DictionaryEntry[]>();
-  for (const entry of entries) {
-    const normalized = normalizeWord(entry.word);
-    if (!exact.has(normalized)) exact.set(normalized, entry);
-    const foldedWord = foldLigatures(normalized);
-    addToEntryList(folded, foldedWord, entry);
-    addToEntryList(accentless, stripDiacritics(foldedWord), entry);
-  }
-
-  const lookup = { exact, folded, accentless };
-  LOOKUP_CACHE.set(entries, lookup);
-  return lookup;
-}
-
-function findDictionaryEntry(
-  lookup: DictionaryLookup,
-  word: string,
-): DictionaryEntry | null {
-  const normalized = normalizeWord(word);
-  const exact = lookup.exact.get(normalized);
-  if (exact) return exact;
-
-  const foldedKey = foldLigatures(normalized);
-  const foldedMatches = lookup.folded.get(foldedKey);
-  if (foldedMatches && foldedMatches.length > 0) {
-    return chooseBestEntry(foldedMatches);
-  }
-
-  const withoutAccents = lookup.accentless.get(stripDiacritics(foldedKey));
-  if (!withoutAccents || withoutAccents.length === 0) return null;
-  if (withoutAccents.length === 1) return withoutAccents[0];
-
-  const keys = withoutAccents.map((entry) => getRhymeKey(entry.phon));
-  const firstKey = keys[0];
-  if (firstKey === null || keys.some((key) => key !== firstKey)) return null;
-  return chooseBestEntry(withoutAccents);
 }
 
 export function isWeakRhymeKey(rhymeKey: string | null): boolean {
@@ -663,6 +577,79 @@ function scanG2PAligned(
   return units;
 }
 
+const G2P_WORD_OVERRIDES: Readonly<Record<string, string>> = {
+  est: "e",
+  index: "5dEks",
+  loup: "lu",
+  net: "nEt",
+  pays: "pei",
+  pied: "pje",
+  sept: "sEt",
+  stop: "stOp",
+  temps: "t@",
+};
+
+const G2P_FINAL_CONSONANT_KEEP: ReadonlySet<string> = new Set([
+  "net",
+  "sept",
+  "campus",
+  "gaz",
+  "bus",
+  "cap",
+  "stop",
+  "gag",
+  "fils",
+  "ours",
+  "sens",
+  "os",
+  "as",
+  "plus",
+  "huit",
+  "brut",
+  "fret",
+  "test",
+  "zest",
+  "ouest",
+  "but",
+  "sud",
+  "bled",
+  "stand",
+  "sphinx",
+  "lynx",
+  "phlox",
+  "box",
+  "fox",
+  "buzz",
+  "jaz",
+  "clip",
+  "top",
+  "pop",
+  "rap",
+  "slip",
+  "strip",
+  "tag",
+  "blog",
+  "grog",
+  "zigzag",
+]);
+
+function stripSilentFinalConsonants(letters: string): string {
+  if (letters.length <= 1) return letters;
+  if (G2P_FINAL_CONSONANT_KEEP.has(letters)) return letters;
+
+  let result = letters;
+  if (result.endsWith("s")) {
+    const withoutS = result.slice(0, -1);
+    if (withoutS.length > 0) result = withoutS;
+  }
+  const last = result[result.length - 1];
+  if (last !== undefined && "tdxzpg".includes(last)) {
+    const withoutLast = result.slice(0, -1);
+    if (withoutLast.length > 0) result = withoutLast;
+  }
+  return result;
+}
+
 function scanG2P(letters: string, virtualNextVowel = false): string {
   return scanG2PAligned(letters, virtualNextVowel)
     .map((unit) => unit.phonemes)
@@ -672,6 +659,8 @@ function scanG2P(letters: string, virtualNextVowel = false): string {
 export function estimatePhon(word: string): string {
   let letters = normalizeForG2P(word);
   if (!letters) return "";
+  const override = G2P_WORD_OVERRIDES[letters];
+  if (override) return override;
 
   if (letters.length >= 4 && letters.endsWith("er")) {
     const stem = letters.slice(0, -2);
@@ -682,8 +671,7 @@ export function estimatePhon(word: string): string {
     return `${scanG2P(stem, true)}e`;
   }
 
-  const stripped = letters.replace(/[stdxzgp]+$/, "");
-  if (stripped.length > 0) letters = stripped;
+  letters = stripSilentFinalConsonants(letters);
   return scanG2P(letters);
 }
 
@@ -732,6 +720,14 @@ function getEstimatedPhonemeUnits(word: string): EstimatedPhonemeUnit[] {
   const mapped = getMappedG2PText(word);
   const letters = mapped.letters;
   if (letters.length === 0) return [];
+  const override = G2P_WORD_OVERRIDES[letters];
+  if (override) {
+    return tokenizePhonemes(override).map((phoneme) => ({
+      phoneme,
+      start: 0,
+      end: word.length,
+    }));
+  }
 
   let g2pUnits: G2PUnit[];
   if (letters.length >= 4 && letters.endsWith("er")) {
@@ -745,7 +741,7 @@ function getEstimatedPhonemeUnits(word: string): EstimatedPhonemeUnit[] {
       { phonemes: "e", start: letters.length - 2, end: letters.length },
     ];
   } else {
-    const stripped = letters.replace(/[stdxzgp]+$/, "");
+    const stripped = stripSilentFinalConsonants(letters);
     g2pUnits = scanG2PAligned(stripped.length > 0 ? stripped : letters);
   }
 
@@ -904,6 +900,19 @@ function getSoundDeviceScan(word: AnalyzedWord): SoundDeviceScan | null {
     consonantPhonemeIndices,
     rhymeStartIndex: getRhymeStartIndex(phonemes, word.rhymeKey),
   };
+}
+
+function foldLigatures(value: string): string {
+  return value
+    .replace(/[œŒ]/g, "oe")
+    .replace(/[æÆ]/g, "ae");
+}
+
+function stripDiacritics(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .normalize("NFC");
 }
 
 export function isFunctionWord(word: string): boolean {
@@ -1204,6 +1213,9 @@ function buildSoundDevices(
       isFunction: isFunctionWord(word.raw),
     });
   });
+  if (eligible.length > MAX_SOUND_DEVICE_WORDS) {
+    eligible.length = MAX_SOUND_DEVICE_WORDS;
+  }
 
   const assonanceCandidates: SoundDeviceCandidate[] = [];
   const alliterationCandidates: SoundDeviceCandidate[] = [];
@@ -1271,20 +1283,32 @@ export function extractWordSpans(text: string): WordSpan[] {
   return spans;
 }
 
+function isApostropheCharacter(character: string | undefined): boolean {
+  return character === "'" || character === "’" || character === "‘";
+}
+
 function splitToken(
   span: WordSpan,
   lookup: DictionaryLookup,
 ): WordSpan[] {
   if (findDictionaryEntry(lookup, span.raw)) return [span];
-  if (!span.raw.includes("'") && !span.raw.includes("-")) return [span];
+  if (
+    !span.raw.includes("'") &&
+    !span.raw.includes("’") &&
+    !span.raw.includes("‘") &&
+    !span.raw.includes("-")
+  ) {
+    return [span];
+  }
 
   const spanScan = span.raw.toLowerCase();
   const parts: WordSpan[] = [];
   let partStart = 0;
   for (let index = 0; index <= span.raw.length; index += 1) {
+    const isApostrophe = isApostropheCharacter(span.raw[index]);
     const isSeparator =
       index < span.raw.length &&
-      (span.raw[index] === "'" || span.raw[index] === "-");
+      (isApostrophe || span.raw[index] === "-");
     if (index !== span.raw.length && !isSeparator) continue;
 
     const partRaw = span.raw.slice(partStart, index);
@@ -1293,7 +1317,7 @@ function splitToken(
       const normalizedPart = normalizeWord(partRaw);
       const isElided =
         isSeparator &&
-        span.raw[index] === "'" &&
+        isApostrophe &&
         ELISION_PREFIXES.has(normalizedPart);
       if (!isElided) {
         parts.push({
@@ -1367,7 +1391,7 @@ export function analyzeText(
     options.includeSoundDevices === true;
   const includeAssonances = options.includeAssonances ?? showDevices;
   const includeAlliterations = options.includeAlliterations ?? showDevices;
-  const lookup = getDictionaryLookup(entries);
+  const lookup = getDictionaryLookup(entries, getRhymeKey);
   const estimatedPhonByWord = new Map<string, string>();
   for (const rawWord of options.estimatedWords ?? []) {
     const key = normalizeWord(rawWord);
@@ -1599,7 +1623,7 @@ export function suggestRhymes(
     };
   }
 
-  const lookup = getDictionaryLookup(entries);
+  const lookup = getDictionaryLookup(entries, getRhymeKey);
   const targetEntry = findDictionaryEntry(lookup, target);
   const prefixEntry =
     normalizedPrefix.length > 0

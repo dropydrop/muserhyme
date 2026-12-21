@@ -12,6 +12,7 @@ import type { BlitzTarget, BlitzValidation } from "../lib/blitz";
 import {
   BLITZ_FEEDBACK_DURATION_MS,
   BLITZ_INITIAL_TIME_MS,
+  canRecordBlitzAnswer,
   canSubmitBlitzAnswer,
   clearBlitzFeedback,
   createBlitzSession,
@@ -397,6 +398,10 @@ export function BlitzClient() {
 
     const latestSession = sessionRef.current;
     const now = performance.now();
+    if (!canRecordBlitzAnswer(latestSession, now)) {
+      finishGame();
+      return;
+    }
     const required = getBlitzMinRichness(latestSession.found);
     const rejected =
       answerKey === getBlitzAnswerKey(currentTarget.word) ||

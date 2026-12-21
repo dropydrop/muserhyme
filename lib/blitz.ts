@@ -588,5 +588,6 @@ export function parseBlitzWordInput(value: unknown): string | null {
     return null;
   }
   if (!BLITZ_WORD_PATTERN.test(normalized)) return null;
+  if (!/[a-zà-öø-ÿœæ]/.test(normalized)) return null;
   return normalized;
 }

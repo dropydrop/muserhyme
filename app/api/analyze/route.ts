@@ -19,6 +19,10 @@ const OPTIONAL_BOOLEAN_FIELDS = [
   "includeAlliterations",
 ] as const;
 
+const MAX_ANALYZE_TEXT_LENGTH = 20_000;
+const MAX_ESTIMATED_WORDS = 200;
+const MAX_ESTIMATED_WORD_LENGTH = 64;
+
 function parseOptionalBooleanFields(
   payload: AnalyzePayload,
 ): string | null {
@@ -36,17 +40,33 @@ function parseEstimatedWords(value: unknown): string[] | string {
   if (!Array.isArray(value)) {
     return "Le champ « estimatedWords » doit être un tableau de mots.";
   }
+  if (value.length > MAX_ESTIMATED_WORDS) {
+    return `Le champ « estimatedWords » dépasse la limite de ${MAX_ESTIMATED_WORDS} mots.`;
+  }
   const words: string[] = [];
   for (const item of value) {
     if (typeof item === "string") {
       const trimmed = item.trim();
-      if (trimmed.length > 0) words.push(trimmed);
+      if (trimmed.length === 0) {
+        return "Chaque entrée de « estimatedWords » doit être un mot non vide.";
+      }
+      if (trimmed.length > MAX_ESTIMATED_WORD_LENGTH) {
+        return `Chaque mot de « estimatedWords » doit contenir au plus ${MAX_ESTIMATED_WORD_LENGTH} caractères.`;
+      }
+      words.push(trimmed);
       continue;
     }
     if (typeof item === "object" && item !== null) {
       const word = (item as { word?: unknown }).word;
-      if (typeof word === "string" && word.trim().length > 0) {
-        words.push(word.trim());
+      if (typeof word === "string") {
+        const trimmed = word.trim();
+        if (trimmed.length === 0) {
+          return "Chaque entrée de « estimatedWords » doit être un mot non vide.";
+        }
+        if (trimmed.length > MAX_ESTIMATED_WORD_LENGTH) {
+          return `Chaque mot de « estimatedWords » doit contenir au plus ${MAX_ESTIMATED_WORD_LENGTH} caractères.`;
+        }
+        words.push(trimmed);
         continue;
       }
     }
@@ -84,6 +104,14 @@ export async function POST(request: Request): Promise<Response> {
   if (text.trim().length === 0) {
     return Response.json(
       { error: "Saisissez un texte à analyser." },
+      { status: 400 },
+    );
+  }
+  if (text.length > MAX_ANALYZE_TEXT_LENGTH) {
+    return Response.json(
+      {
+        error: `Le champ « text » dépasse la limite de ${MAX_ANALYZE_TEXT_LENGTH} caractères.`,
+      },
       { status: 400 },
     );
   }
