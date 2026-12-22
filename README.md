@@ -238,6 +238,15 @@ Actif uniquement en `Rimes`. Il compare `rhymeSyllables`, c’est-à-dire le nom
 - Les variantes régionales et les règles prosodiques avancées (rime normande, liaison supposée, consonne d’appui) ne sont pas couvertes dans ce MVP.
 - Le moteur de rimes n’utilise pas `cgram`/`lemme` : ces champs enrichissent le JSON pour les filtres de tirage Blitz et Freestyle, pas pour le calcul des rimes ; aucune autre modification du schéma n’est nécessaire.
 
+## Limites connues
+
+- **Lexique 3 approximatif** : la source de données contient environ 18 % d'entrées phonologiques incorrectes (Peereman & Dufour, 2003). Exemples : `peur` est codé `2R` au lieu de `9R` et se retrouve isolé dans sa famille ; `table` est codé sans `°` alors que `probable` en porte un ; `triche`, `quiche` et `niche` passent sous le seuil de fréquence 10 et sont absents des pools filtrés.
+- **Indicateurs de fréquence bancals** : `freqlemfilms2` est une fréquence de lemme calculée sur un corpus de sous-titres de films. Elle ne reflète ni la fréquence réelle d'une forme donnée, ni son usage poétique ou rap. Le seuil de 10 appliqué à Freestyle et Blitz est arbitraire : il n'existe pas de « bon » seuil universel.
+- **Couplage des modes** : les modules partagés (`lib/normalize.ts`, `lib/phonetics.ts`, `lib/dictionary-lookup.ts`, `lib/word-pool.ts`) affectent tous les modes (Dictionnaire, Analyseur, Freestyle, Blitz). Toute modification d'un module partagé doit donc être testée sur les quatre modes.
+- **Pools filtrés** : les pools Freestyle et Blitz sont filtrés (seuil de fréquence 10, exclusion des verbes conjugués, déduplication des homophones). Les résultats sont corrects sur les mots courants, mais les mots rares, les homophones moins fréquents et les variantes de prononciation y sont sous-représentés ou écartés.
+- **Rate limiting** : le compteur in-memory est propre à chaque instance serverless. Il n'est ni persistant ni partagé entre instances, et utilise une fenêtre fixe. Pour un quota global robuste, il faudrait passer à Vercel KV/Redis, à un Edge Middleware ou à Upstash.
+- **Pistes pour une version aboutie** : utiliser une nouvelle source de données (Morphalou, Lexique 3.83), fonder le filtrage sur une fréquence de mot plutôt que de lemme (idéalement dans un corpus littéraire ou rap), normaliser les codes phonétiques (`2`/`9`, `E`/`e`, `O`/`o`) et enrichir les variantes de prononciation.
+
 ## Structure
 
 - `app/` : pages (`/`, `/analyseur`, `/freestyle` et `/blitz`), layout, styles, routes API (`/api/analyze`, `/api/suggest`, `/api/freestyle/next`, `/api/blitz/word` et `/api/blitz/validate`), chargement et gestion d'erreur Next.js
