@@ -3,6 +3,12 @@ import {
   parseBlitzWordInput,
   validateBlitzDictionaryAnswer,
 } from "../../../../lib/blitz";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  getClientIdentifier,
+  RATE_LIMITS,
+} from "../../../../lib/rate-limit";
 
 interface BlitzValidatePayload {
   target?: unknown;
@@ -12,6 +18,15 @@ interface BlitzValidatePayload {
 export const runtime = "nodejs";
 
 export async function POST(request: Request): Promise<Response> {
+  const rateLimit = checkRateLimit(
+    getClientIdentifier(request),
+    "/api/blitz/validate",
+    RATE_LIMITS["/api/blitz/validate"],
+  );
+  if (!rateLimit.allowed) {
+    return createRateLimitResponse(rateLimit);
+  }
+
   let body: unknown;
   try {
     body = await request.json();

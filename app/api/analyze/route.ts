@@ -1,5 +1,11 @@
 import { analyzeText } from "../../../lib/analyzer";
 import { loadDictionary } from "../../../lib/dictionary";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  getClientIdentifier,
+  RATE_LIMITS,
+} from "../../../lib/rate-limit";
 
 interface AnalyzePayload {
   text: unknown;
@@ -76,6 +82,15 @@ function parseEstimatedWords(value: unknown): string[] | string {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const rateLimit = checkRateLimit(
+    getClientIdentifier(request),
+    "/api/analyze",
+    RATE_LIMITS["/api/analyze"],
+  );
+  if (!rateLimit.allowed) {
+    return createRateLimitResponse(rateLimit);
+  }
+
   let body: unknown;
   try {
     body = await request.json();

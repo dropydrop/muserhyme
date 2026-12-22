@@ -1,5 +1,11 @@
 import { suggestRhymes } from "../../../lib/analyzer";
 import { loadDictionary } from "../../../lib/dictionary";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  getClientIdentifier,
+  RATE_LIMITS,
+} from "../../../lib/rate-limit";
 
 interface SuggestPayload {
   target: unknown;
@@ -9,6 +15,15 @@ interface SuggestPayload {
 const MAX_SUGGEST_FIELD_LENGTH = 64;
 
 export async function POST(request: Request): Promise<Response> {
+  const rateLimit = checkRateLimit(
+    getClientIdentifier(request),
+    "/api/suggest",
+    RATE_LIMITS["/api/suggest"],
+  );
+  if (!rateLimit.allowed) {
+    return createRateLimitResponse(rateLimit);
+  }
+
   let body: unknown;
   try {
     body = await request.json();

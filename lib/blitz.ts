@@ -4,9 +4,22 @@ import {
   type BlitzLevelNumber,
 } from "./blitz-session";
 import { loadDictionary } from "./dictionary";
+import {
+  buildLookupTables,
+  chooseBestEntry,
+} from "./dictionary-lookup";
 import { pickRandom } from "./freestyle";
-import { normalizeWord } from "./normalize";
-import { getPhonemeClass, tokenizePhonemes } from "./phonetics";
+import {
+  foldLigatures,
+  normalizeSearchWord,
+  normalizeWord,
+  stripDiacritics,
+} from "./normalize";
+import {
+  analyzePhonemes,
+  commonPrefixLength,
+  tokenizePhonemes,
+} from "./phonetics";
 import { getRhymeKey } from "./rhyme-engine";
 import type { DictionaryEntry } from "./types";
 
@@ -33,69 +46,12 @@ export interface BlitzDrawExclusions {
   usedRhymeKeys?: readonly string[];
 }
 
-interface RhymeAnalysis {
-  rhymeKey: string | null;
-  rhymeBlock: readonly string[];
-  support: readonly string[];
-}
-
-function analyzeRhyme(phon: string): RhymeAnalysis {
-  const phonemes = tokenizePhonemes(phon);
-  let tonicIndex: number | null = null;
-  for (let index = phonemes.length - 1; index >= 0; index -= 1) {
-    if (
-      getPhonemeClass(phonemes[index]) === "vowel" &&
-      phonemes[index] !== "°"
-    ) {
-      tonicIndex = index;
-      break;
-    }
-  }
-
-  const finalSchwa =
-    phonemes.length > 0 && phonemes[phonemes.length - 1] === "°";
-  let rhymeBlock: string[] = [];
-  let rhymeKey: string | null = null;
-  if (tonicIndex !== null) {
-    rhymeBlock = phonemes.slice(tonicIndex);
-    rhymeKey = rhymeBlock.join("");
-  } else if (finalSchwa) {
-    rhymeBlock = ["°"];
-    rhymeKey = "°";
-  }
-
-  const support: string[] = [];
-  if (tonicIndex !== null) {
-    for (let index = tonicIndex - 1; index >= 0; index -= 1) {
-      if (getPhonemeClass(phonemes[index]) !== "consonant") break;
-      support.push(phonemes[index]);
-    }
-  }
-
-  return { rhymeKey, rhymeBlock, support };
-}
-
-function commonPrefixLength(
-  first: readonly string[],
-  second: readonly string[],
-): number {
-  let length = 0;
-  while (
-    length < first.length &&
-    length < second.length &&
-    first[length] === second[length]
-  ) {
-    length += 1;
-  }
-  return length;
-}
-
 export function getBlitzRhymeRichness(
   targetPhon: string,
   answerPhon: string,
 ): number {
-  const target = analyzeRhyme(targetPhon);
-  const answer = analyzeRhyme(answerPhon);
+  const target = analyzePhonemes(targetPhon);
+  const answer = analyzePhonemes(answerPhon);
   if (
     target.rhymeKey === null ||
     answer.rhymeKey === null ||
@@ -109,48 +65,6 @@ export function getBlitzRhymeRichness(
   );
 }
 
-function foldLigatures(value: string): string {
-  return value
-    .replace(/[œŒ]/g, "oe")
-    .replace(/[æÆ]/g, "ae");
-}
-
-function stripDiacritics(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .normalize("NFC");
-}
-
-function addEntryToMap(
-  map: Map<string, DictionaryEntry[]>,
-  key: string,
-  entry: DictionaryEntry,
-): void {
-  const existing = map.get(key);
-  if (existing) {
-    existing.push(entry);
-  } else {
-    map.set(key, [entry]);
-  }
-}
-
-function chooseBestEntry(entries: readonly DictionaryEntry[]): DictionaryEntry {
-  let best = entries[0];
-  for (const entry of entries.slice(1)) {
-    if (
-      entry.frequency > best.frequency ||
-      (entry.frequency === best.frequency && entry.word < best.word) ||
-      (entry.frequency === best.frequency &&
-        entry.word === best.word &&
-        entry.phon < best.phon)
-    ) {
-      best = entry;
-    }
-  }
-  return best;
-}
-
 interface BlitzLookup {
   exact: Map<string, DictionaryEntry[]>;
   folded: Map<string, DictionaryEntry[]>;
@@ -158,17 +72,12 @@ interface BlitzLookup {
 }
 
 function buildLookup(entries: readonly DictionaryEntry[]): BlitzLookup {
-  const exact = new Map<string, DictionaryEntry[]>();
-  const folded = new Map<string, DictionaryEntry[]>();
-  const accentless = new Map<string, DictionaryEntry[]>();
-  for (const entry of entries) {
-    const normalized = normalizeWord(entry.word);
-    addEntryToMap(exact, normalized, entry);
-    const foldedKey = foldLigatures(normalized);
-    addEntryToMap(folded, foldedKey, entry);
-    addEntryToMap(accentless, stripDiacritics(foldedKey), entry);
-  }
-  return { exact, folded, accentless };
+  const tables = buildLookupTables(entries, normalizeWord);
+  return {
+    exact: tables.exactEntries,
+    folded: tables.folded,
+    accentless: tables.accentless,
+  };
 }
 
 function findBlitzEntry(
@@ -230,7 +139,7 @@ function buildRhymeGroups(
   const rawGroups = new Map<string, Map<string, Set<string>>>();
   for (const entries of lookup.exact.values()) {
     const entry = chooseBestEntry(entries);
-    const analysis = analyzeRhyme(entry.phon);
+    const analysis = analyzePhonemes(entry.phon);
     if (analysis.rhymeKey === null) continue;
     let prefixes = rawGroups.get(analysis.rhymeKey);
     if (!prefixes) {
@@ -319,7 +228,7 @@ function buildIndex(
         rhymeKey,
         syllables: selected.syllables,
       },
-      support: analyzeRhyme(selected.phon).support.join(""),
+      support: analyzePhonemes(selected.phon).support.join(""),
     });
   }
 
@@ -427,7 +336,7 @@ function resolveUsedWords(
     wordKeys.add(answerKey);
     if (seenAnswerKeys.has(answerKey)) continue;
     seenAnswerKeys.add(answerKey);
-    const analysis = analyzeRhyme(selected.phon);
+    const analysis = analyzePhonemes(selected.phon);
     if (analysis.rhymeKey === null) continue;
     const group = index.rhymeGroups.get(analysis.rhymeKey);
     if (!group) continue;
@@ -580,7 +489,7 @@ export async function validateBlitzDictionaryAnswer(
 
 export function parseBlitzWordInput(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const normalized = normalizeWord(value).replace(/[’‘]/g, "'");
+  const normalized = normalizeSearchWord(value);
   if (
     normalized.length === 0 ||
     normalized.length > BLITZ_MAX_INPUT_LENGTH

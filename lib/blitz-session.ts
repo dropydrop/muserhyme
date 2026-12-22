@@ -1,4 +1,8 @@
-import { normalizeWord } from "./normalize";
+import {
+  foldLigatures,
+  normalizeSearchWord,
+  stripDiacritics,
+} from "./normalize";
 
 export const BLITZ_INITIAL_TIME_MS = 25_000;
 export const BLITZ_CORRECT_BONUS_MS = 4_000;
@@ -56,13 +60,7 @@ export interface BlitzSessionState {
 }
 
 export function getBlitzAnswerKey(answer: string): string {
-  return normalizeWord(answer)
-    .replace(/[’‘]/g, "'")
-    .replace(/[œŒ]/g, "oe")
-    .replace(/[æÆ]/g, "ae")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .normalize("NFC");
+  return stripDiacritics(foldLigatures(normalizeSearchWord(answer)));
 }
 
 export function createBlitzDeadline(

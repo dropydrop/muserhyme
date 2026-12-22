@@ -4,7 +4,7 @@ import {
   FREESTYLE_MIN_SYLLABLES,
   isFreestyleFunctionWord,
 } from "./freestyle";
-import { normalizeWord } from "./normalize";
+import { normalizeSearchWord } from "./normalize";
 import { getRhymeKey } from "./rhyme-engine";
 import type { DictionaryEntry } from "./types";
 import {
@@ -55,5 +55,5 @@ export function buildBlitzPool(
 }
 
 export function normalizePoolWord(word: string): string {
-  return normalizeWord(word).replace(/[’‘]/g, "'");
+  return normalizeSearchWord(word);
 }

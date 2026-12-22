@@ -1,4 +1,8 @@
-import { normalizeWord } from "./normalize";
+﻿import {
+  foldLigatures,
+  normalizeSearchWord,
+  stripDiacritics,
+} from "./normalize";
 import type { DictionaryEntry } from "./types";
 
 export type RhymeKeyResolver = (phon: string) => string | null;
@@ -11,16 +15,18 @@ export interface DictionaryLookup {
   rhymeKeyOf: RhymeKeyResolver;
 }
 
+export interface DictionaryLookupTables {
+  exactEntries: Map<string, DictionaryEntry[]>;
+  folded: Map<string, DictionaryEntry[]>;
+  accentless: Map<string, DictionaryEntry[]>;
+}
+
 interface CachedLookup {
   rhymeKeyOf: RhymeKeyResolver;
   lookup: DictionaryLookup;
 }
 
 const LOOKUP_CACHE = new WeakMap<readonly DictionaryEntry[], CachedLookup>();
-
-function normalizeLookupWord(word: string): string {
-  return normalizeWord(word).replace(/[’‘]/g, "'");
-}
 
 function addToEntryList(
   map: Map<string, DictionaryEntry[]>,
@@ -33,19 +39,6 @@ function addToEntryList(
   } else {
     map.set(key, [entry]);
   }
-}
-
-function foldLigatures(value: string): string {
-  return value
-    .replace(/[œŒ]/g, "oe")
-    .replace(/[æÆ]/g, "ae");
-}
-
-function stripDiacritics(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .normalize("NFC");
 }
 
 export function chooseBestEntry(
@@ -81,7 +74,7 @@ function resolveAccentlessEntries(
   const finalCharacter = normalized[normalized.length - 1];
   if (!finalCharacter) return null;
   const exactEndingMatches = matches.filter((entry) =>
-    normalizeLookupWord(entry.word).endsWith(finalCharacter),
+    normalizeSearchWord(entry.word).endsWith(finalCharacter),
   );
   if (exactEndingMatches.length === 0) return null;
   const endingKeys = exactEndingMatches.map((entry) =>
@@ -97,6 +90,23 @@ function resolveAccentlessEntries(
   return exactEndingMatches;
 }
 
+export function buildLookupTables(
+  entries: readonly DictionaryEntry[],
+  normalizeKey: (word: string) => string = normalizeSearchWord,
+): DictionaryLookupTables {
+  const exactEntries = new Map<string, DictionaryEntry[]>();
+  const folded = new Map<string, DictionaryEntry[]>();
+  const accentless = new Map<string, DictionaryEntry[]>();
+  for (const entry of entries) {
+    const normalized = normalizeKey(entry.word);
+    addToEntryList(exactEntries, normalized, entry);
+    const foldedWord = foldLigatures(normalized);
+    addToEntryList(folded, foldedWord, entry);
+    addToEntryList(accentless, stripDiacritics(foldedWord), entry);
+  }
+  return { exactEntries, folded, accentless };
+}
+
 export function getDictionaryLookup(
   entries: readonly DictionaryEntry[],
   rhymeKeyOf: RhymeKeyResolver,
@@ -104,17 +114,10 @@ export function getDictionaryLookup(
   const cached = LOOKUP_CACHE.get(entries);
   if (cached && cached.rhymeKeyOf === rhymeKeyOf) return cached.lookup;
 
+  const { exactEntries, folded, accentless } = buildLookupTables(entries);
   const exact = new Map<string, DictionaryEntry>();
-  const exactEntries = new Map<string, DictionaryEntry[]>();
-  const folded = new Map<string, DictionaryEntry[]>();
-  const accentless = new Map<string, DictionaryEntry[]>();
-  for (const entry of entries) {
-    const normalized = normalizeLookupWord(entry.word);
-    if (!exact.has(normalized)) exact.set(normalized, entry);
-    addToEntryList(exactEntries, normalized, entry);
-    const foldedWord = foldLigatures(normalized);
-    addToEntryList(folded, foldedWord, entry);
-    addToEntryList(accentless, stripDiacritics(foldedWord), entry);
+  for (const [normalized, entriesForKey] of exactEntries) {
+    exact.set(normalized, entriesForKey[0]);
   }
 
   const lookup: DictionaryLookup = {
@@ -132,7 +135,7 @@ export function findDictionaryEntry(
   lookup: DictionaryLookup,
   word: string,
 ): DictionaryEntry | null {
-  const normalized = normalizeLookupWord(word);
+  const normalized = normalizeSearchWord(word);
   const exact = lookup.exact.get(normalized);
   if (exact) return exact;
 
@@ -152,7 +155,7 @@ export function findDictionaryEntries(
   lookup: DictionaryLookup,
   word: string,
 ): readonly DictionaryEntry[] | null {
-  const normalized = normalizeLookupWord(word);
+  const normalized = normalizeSearchWord(word);
   const exact = lookup.exactEntries.get(normalized);
   if (exact && exact.length > 0) return exact;
 

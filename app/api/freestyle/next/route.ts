@@ -4,6 +4,12 @@ import {
   findFreestyleWord,
 } from "../../../../lib/freestyle";
 import { getFreestyleDictionaryPool } from "../../../../lib/freestyle-pool";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  getClientIdentifier,
+  RATE_LIMITS,
+} from "../../../../lib/rate-limit";
 
 const MAX_USED_WORDS = 10_000;
 const MAX_USED_WORD_LENGTH = 64;
@@ -40,6 +46,15 @@ function parseUsedWords(value: unknown): string[] | string {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const rateLimit = checkRateLimit(
+    getClientIdentifier(request),
+    "/api/freestyle/next",
+    RATE_LIMITS["/api/freestyle/next"],
+  );
+  if (!rateLimit.allowed) {
+    return createRateLimitResponse(rateLimit);
+  }
+
   let body: unknown;
   try {
     body = await request.json();

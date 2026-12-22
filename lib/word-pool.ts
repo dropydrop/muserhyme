@@ -1,4 +1,4 @@
-import { normalizeWord } from "./normalize";
+import { normalizeSearchWord } from "./normalize";
 import type { DictionaryEntry } from "./types";
 
 export const VERB_CGRAMS: ReadonlySet<string> = new Set(["VER", "VERB", "AUX"]);
@@ -207,12 +207,8 @@ const COMMON_NON_VERB_WORDS = new Set([
   "vrai",
 ]);
 
-function normalizeForFilter(word: string): string {
-  return normalizeWord(word).replace(/[’‘]/g, "'");
-}
-
 export function isExcludedConjugatedForm(word: string): boolean {
-  const normalized = normalizeForFilter(word);
+  const normalized = normalizeSearchWord(word);
   if (COMMON_NON_VERB_WORDS.has(normalized)) return false;
   return CONJUGATED_ENDINGS.some((ending) => normalized.endsWith(ending));
 }
@@ -222,7 +218,7 @@ export function isExcludedConjugatedEntry(entry: DictionaryEntry): boolean {
   const lemme = entry.lemme?.trim();
   if (!cgram || !lemme) return isExcludedConjugatedForm(entry.word);
   if (VERB_CGRAMS.has(cgram)) {
-    return normalizeForFilter(lemme) !== normalizeForFilter(entry.word);
+    return normalizeSearchWord(lemme) !== normalizeSearchWord(entry.word);
   }
   return false;
 }

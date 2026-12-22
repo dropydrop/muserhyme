@@ -1,5 +1,5 @@
 import { isFunctionWord } from "./analyzer";
-import { normalizeWord } from "./normalize";
+import { normalizeSearchWord } from "./normalize";
 
 export const FREESTYLE_MIN_FREQUENCY = 10;
 export const FREESTYLE_MIN_SYLLABLES = 1;
@@ -263,23 +263,19 @@ export type FreestyleDrawRequest =
   | { context: "first" }
   | { context: "second"; firstWord: string };
 
-function normalizeKey(word: string): string {
-  return normalizeWord(word).replace(/[’‘]/g, "'");
-}
-
 export function isFreestyleFunctionWord(word: string): boolean {
-  const key = normalizeKey(word);
+  const key = normalizeSearchWord(word);
   return isFunctionWord(key) || EXTRA_FUNCTION_WORDS.has(key);
 }
 
 function sameWord(a: string, b: string): boolean {
-  return normalizeKey(a) === normalizeKey(b);
+  return normalizeSearchWord(a) === normalizeSearchWord(b);
 }
 
 function normalizeUsedWords(words: readonly string[]): Set<string> {
   const used = new Set<string>();
   for (const word of words) {
-    used.add(normalizeKey(word));
+    used.add(normalizeSearchWord(word));
   }
   return used;
 }
@@ -322,7 +318,7 @@ export function getFreestyleEligibleTargets(
       words = new Set<string>();
       familyWordsByKey.set(candidate.rhymeKey, words);
     }
-    words.add(normalizeKey(candidate.word));
+    words.add(normalizeSearchWord(candidate.word));
   }
   return candidates.filter((candidate) => {
     if (!candidate.rhymeKey) return false;
@@ -330,7 +326,7 @@ export function getFreestyleEligibleTargets(
     return (
       familyWords !== undefined &&
       familyWords.size >= 2 &&
-      familyWords.has(normalizeKey(candidate.word))
+      familyWords.has(normalizeSearchWord(candidate.word))
     );
   });
 }
@@ -350,7 +346,7 @@ export function drawFreestyleFirst(
   if (eligible.length === 0) return null;
   const used = normalizeUsedWords(usedWords);
   const unused = eligible.filter(
-    (candidate) => !used.has(normalizeKey(candidate.word)),
+    (candidate) => !used.has(normalizeSearchWord(candidate.word)),
   );
   const pool = unused.length > 0 ? unused : eligible;
   return {
@@ -376,7 +372,7 @@ export function drawFreestyleSecond(
 
   const used = normalizeUsedWords(usedWords);
   const unusedFamily = family.filter(
-    (candidate) => !used.has(normalizeKey(candidate.word)),
+    (candidate) => !used.has(normalizeSearchWord(candidate.word)),
   );
   const pool = unusedFamily.length > 0 ? unusedFamily : family;
   return {

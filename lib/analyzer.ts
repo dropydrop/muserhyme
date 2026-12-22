@@ -3,8 +3,16 @@ import {
   getDictionaryLookup,
   type DictionaryLookup,
 } from "./dictionary-lookup";
-import { normalizeWord } from "./normalize";
-import { getPhonemeClass, tokenizePhonemes } from "./phonetics";
+import {
+  foldLigatures,
+  normalizeWord,
+  stripDiacritics,
+} from "./normalize";
+import {
+  getPhonemeClass,
+  longestCommonSubsequencePairs,
+  tokenizePhonemes,
+} from "./phonetics";
 import { getRhymeKey, searchRhymes } from "./rhyme-engine";
 import type { DictionaryEntry } from "./types";
 
@@ -757,38 +765,6 @@ function getEstimatedPhonemeUnits(word: string): EstimatedPhonemeUnit[] {
   return units;
 }
 
-function longestCommonSubsequencePairs(
-  a: readonly string[],
-  b: readonly string[],
-): Array<[number, number]> {
-  const dp = Array.from({ length: a.length + 1 }, () =>
-    new Array<number>(b.length + 1).fill(0),
-  );
-  for (let i = 1; i <= a.length; i += 1) {
-    for (let j = 1; j <= b.length; j += 1) {
-      dp[i][j] =
-        a[i - 1] === b[j - 1]
-          ? dp[i - 1][j - 1] + 1
-          : Math.max(dp[i - 1][j], dp[i][j - 1]);
-    }
-  }
-  const pairs: Array<[number, number]> = [];
-  let i = a.length;
-  let j = b.length;
-  while (i > 0 && j > 0) {
-    if (a[i - 1] === b[j - 1]) {
-      pairs.push([i - 1, j - 1]);
-      i -= 1;
-      j -= 1;
-    } else if (dp[i - 1][j] >= dp[i][j - 1]) {
-      i -= 1;
-    } else {
-      j -= 1;
-    }
-  }
-  return pairs.reverse();
-}
-
 function alignPhonemeRanges(word: string, phon: string): PhonemeRange[] {
   const actual = tokenizePhonemes(phon);
   if (actual.length === 0) return [];
@@ -900,19 +876,6 @@ function getSoundDeviceScan(word: AnalyzedWord): SoundDeviceScan | null {
     consonantPhonemeIndices,
     rhymeStartIndex: getRhymeStartIndex(phonemes, word.rhymeKey),
   };
-}
-
-function foldLigatures(value: string): string {
-  return value
-    .replace(/[œŒ]/g, "oe")
-    .replace(/[æÆ]/g, "ae");
-}
-
-function stripDiacritics(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .normalize("NFC");
 }
 
 export function isFunctionWord(word: string): boolean {

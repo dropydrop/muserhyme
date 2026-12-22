@@ -4,6 +4,12 @@ import {
   isValidBlitzMinRichness,
   type BlitzLevelNumber,
 } from "../../../../lib/blitz-session";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  getClientIdentifier,
+  RATE_LIMITS,
+} from "../../../../lib/rate-limit";
 
 const MAX_USED_TARGET_WORDS = 10_000;
 const MAX_USED_RHYME_KEYS = 5_000;
@@ -71,6 +77,15 @@ function parseStringList(
 export const runtime = "nodejs";
 
 export async function POST(request: Request): Promise<Response> {
+  const rateLimit = checkRateLimit(
+    getClientIdentifier(request),
+    "/api/blitz/word",
+    RATE_LIMITS["/api/blitz/word"],
+  );
+  if (!rateLimit.allowed) {
+    return createRateLimitResponse(rateLimit);
+  }
+
   let body: unknown;
   try {
     body = await request.json();
